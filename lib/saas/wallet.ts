@@ -21,8 +21,19 @@ export async function readWallet(db: SaasDb, orgId: string, userId: string) {
     'SELECT balance_milli_yuan AS balance FROM saas_wallets WHERE org_id = $1',
     [orgId],
   );
-  const ledger = await db.query<{ id: string; kind: string; amount: string; created_at: Date }>(
-    `SELECT id, kind, retail_milli_yuan AS amount, created_at FROM saas_ledger WHERE org_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100`,
+  const ledger = await db.query<{
+    id: string;
+    kind: string;
+    amount: string;
+    created_at: Date;
+    stage_id: string | null;
+    lesson_title: string | null;
+  }>(
+    `SELECT l.id, l.kind, l.retail_milli_yuan AS amount, l.created_at, l.stage_id,
+            s.title AS lesson_title
+       FROM saas_ledger l
+       LEFT JOIN saas_lessons s ON s.stage_id = l.stage_id AND s.org_id = l.org_id
+      WHERE l.org_id = $1 ORDER BY l.created_at DESC, l.id DESC LIMIT 100`,
     [orgId],
   );
   const payments = await db.query<{
@@ -55,6 +66,8 @@ export async function readWallet(db: SaasDb, orgId: string, userId: string) {
       kind: row.kind,
       amountMilliYuan: Number(row.amount),
       createdAt: new Date(row.created_at).getTime(),
+      ...(row.stage_id ? { stageId: row.stage_id } : {}),
+      ...(row.lesson_title ? { lessonTitle: row.lesson_title } : {}),
     })),
   };
 }

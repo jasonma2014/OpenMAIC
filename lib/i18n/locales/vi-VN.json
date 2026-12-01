@@ -718,6 +718,7 @@
     "needsReview": "Cần xem lại",
     "correct": "đúng",
     "incorrect": "sai",
+    "pending": "Chờ chấm",
     "answering": "Đang làm",
     "submitAnswers": "Nộp bài",
     "aiGrading": "AI đang chấm…",
@@ -1026,6 +1027,8 @@
     "deleteFolderConfirmRemove": "Thao tác này xóa thư mục cùng các bài học bên trong, gồm cả lịch sử trò chuyện.",
     "notFound": "Không tìm thấy khóa học",
     "notFoundDesc": "Khóa học này không tồn tại hoặc đã bị xóa.",
+    "localOnly": "Chỉ có trên trình duyệt đã tạo",
+    "localOnlyDesc": "Khóa học cục bộ chỉ mở được ở nơi đã tạo. Không thấy không có nghĩa là đã bị xóa.",
     "loadUnavailable": "Không tải được khóa học này",
     "loadUnavailableDesc": "Không thể truy xuất khóa học. Hãy kiểm tra quyền truy cập hoặc thử lại.",
     "backToHome": "Về trang chủ"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "Tệp quá lớn. Vui lòng chọn tệp nhỏ hơn 50MB",
     "courseMaterialCountLimit": "Bạn chỉ tải lên được tối đa 5 tệp tài liệu",
     "courseMaterialTotalSizeLimit": "Tổng dung lượng tài liệu phải dưới 150MB",
-    "unsupportedCourseMaterial": "Bộ bóc tách hiện tại không hỗ trợ định dạng này. Hãy đổi bộ bóc tách hoặc chọn tệp khác."
+    "unsupportedCourseMaterial": "Bộ bóc tách hiện tại không hỗ trợ định dạng này. Hãy đổi bộ bóc tách hoặc chọn tệp khác.",
+    "grade": "Khối lớp, ví dụ lớp 3",
+    "textbook": "Sách giáo khoa",
+    "periods": "Tiết học",
+    "baseline": "Kiến thức sẵn có",
+    "objectives": "Mục tiêu dạy học",
+    "lessonBriefRequired": "Vui lòng nhập khối lớp và mục tiêu dạy học"
   },
   "generation": {
     "pdfLoadFailed": "Không nạp được tệp PDF, vui lòng thử lại",
@@ -1886,7 +1895,7 @@
       "download": "Tải xuống",
       "detailFailed": "Không thể tải chi tiết skill",
       "contentLabel": "Nội dung",
-      "builtinDetailNote": "Skill này đi kèm với 明课. Tải xuống để nhập vào không gian làm việc của agent khác.",
+      "builtinDetailNote": "Skill này đi kèm với 知序. Tải xuống để nhập vào không gian làm việc của agent khác.",
       "upload": "Tải lên",
       "uploading": "Đang tải lên…",
       "uploadFailed": "Không thể tải skill lên. Hãy kiểm tra tệp và thử lại.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "Xem trước của giáo viên · không tính vào kết quả chính thức"
   }
 }

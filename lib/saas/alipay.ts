@@ -100,7 +100,7 @@ export async function createAlipayOrder(
             out_trade_no: order.id,
             product_code: 'FAST_INSTANT_TRADE_PAY',
             total_amount: (Number(order.amount_milli_yuan) / 1000).toFixed(2),
-            subject: '明课学校钱包充值',
+            subject: '知序学校钱包充值',
             timeout_express: '30m',
           },
         });

@@ -718,6 +718,7 @@
     "needsReview": "Necesita repaso",
     "correct": "correcta",
     "incorrect": "incorrecta",
+    "pending": "Pendiente de revisión",
     "answering": "En curso",
     "submitAnswers": "Enviar respuestas",
     "aiGrading": "La IA está calificando...",
@@ -1026,6 +1027,8 @@
     "deleteFolderConfirmRemove": "Esto elimina la carpeta y sus cursos, incluido el historial de chat.",
     "notFound": "Curso no encontrado",
     "notFoundDesc": "Este curso no existe o ha sido eliminado.",
+    "localOnly": "Solo en el navegador donde se creó",
+    "localOnlyDesc": "Los cursos locales solo se abren donde se crearon. Que falte no significa que se haya eliminado.",
     "loadUnavailable": "No se pudo cargar este curso",
     "loadUnavailableDesc": "No se pudo obtener el curso. Comprueba tu acceso o inténtalo de nuevo.",
     "backToHome": "Volver al inicio"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "Archivo demasiado grande. Selecciona uno de menos de 50 MB",
     "courseMaterialCountLimit": "Puedes subir hasta 5 archivos de material del curso",
     "courseMaterialTotalSizeLimit": "El tamaño total del material del curso debe ser menor a 150 MB",
-    "unsupportedCourseMaterial": "El extractor actual no admite este formato. Cambia de extractor o elige otro archivo."
+    "unsupportedCourseMaterial": "El extractor actual no admite este formato. Cambia de extractor o elige otro archivo.",
+    "grade": "Grado, por ejemplo 3.º",
+    "textbook": "Libro de texto",
+    "periods": "Sesiones",
+    "baseline": "Conocimientos previos",
+    "objectives": "Objetivos de aprendizaje",
+    "lessonBriefRequired": "Indica el grado y los objetivos"
   },
   "generation": {
     "pdfLoadFailed": "Error al cargar el archivo PDF, inténtalo de nuevo",
@@ -1886,7 +1895,7 @@
       "download": "Descargar",
       "detailFailed": "No se pudieron cargar los detalles del skill",
       "contentLabel": "Contenido",
-      "builtinDetailNote": "Este skill viene incluido con 明课. Descárgalo para importarlo a otro espacio de trabajo de agente.",
+      "builtinDetailNote": "Este skill viene incluido con 知序. Descárgalo para importarlo a otro espacio de trabajo de agente.",
       "upload": "Subir",
       "uploading": "Subiendo…",
       "uploadFailed": "No se pudo subir el skill. Revisa el archivo e inténtalo de nuevo.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "Vista previa del docente · no cuenta para los resultados oficiales"
   }
 }

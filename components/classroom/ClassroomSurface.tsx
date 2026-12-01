@@ -45,6 +45,8 @@ import { createLogger } from '@/lib/logger';
 import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
 import { generateMediaForOutlines } from '@/lib/media/media-orchestrator';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useSaasMode } from '@/components/saas/saas-mode';
+import { useSaasSession } from '@/lib/saas/use-saas-session';
 import { FileQuestion, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
@@ -58,6 +60,7 @@ import {
   resolveClassroomSurfaceView,
   shouldResumeClassroomGeneration,
 } from '@/lib/classroom/progressive-load-policy';
+import { asksOwnershipSidecar, classroomMiss } from '@/lib/classroom/miss-reason';
 import { fetchStageMeta } from '@/lib/classroom/stage-meta-client';
 import {
   classroomGenerationOwnership,
@@ -89,6 +92,19 @@ export function ClassroomSurface({
   const { loadFromStorage } = useStageStore();
   const loadedClassroomId = useStageStore((s) => s.stage?.id ?? null);
   const { t } = useI18n();
+  const saasEnabled = useSaasMode();
+  const session = useSaasSession();
+  // U03: teachers and administrators always view a course as a preview. Their
+  // answers are stored with is_preview and excluded from formal results.
+  const previewing =
+    saasEnabled &&
+    session.status === 'signed-in' &&
+    session.account.role !== null &&
+    session.account.role !== 'student';
+  // U16-c: a student on a test seat gets the same notice a teacher preview does,
+  // so nobody mistakes test answers for evidence about students.
+  const testSeat =
+    saasEnabled && session.status === 'signed-in' && session.account.isTest === true;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +118,8 @@ export function ClassroomSurface({
    * deleted or never existed.
    */
   const [notFound, setNotFound] = useState(false);
+  /** A miss on a browser-only build: not on this device, not deleted. */
+  const [localOnlyMiss, setLocalOnlyMiss] = useState(false);
   /**
    * Whether this browser may start generation for this course, from the shared
    * permission store the stage-meta sidecar feeds. Gates the resume effect and
@@ -160,6 +178,9 @@ export function ClassroomSurface({
         // claim "not found" without a positive answer (#1450).
         if (loadResult.outcome === 'absent') {
           if (variant === 'page') {
+            setLocalOnlyMiss(
+              classroomMiss(isServerBackedMediaPersistence()) === 'local-only',
+            );
             setNotFound(true);
           }
           // Inside the workspace the pane treats a miss as the bounded
@@ -207,7 +228,7 @@ export function ClassroomSurface({
 
   const refreshOwnership = useCallback(
     (isCurrent: () => boolean) => {
-      if (!isCurrent() || !isServerBackedMediaPersistence()) return;
+      if (!isCurrent() || !asksOwnershipSidecar(isServerBackedMediaPersistence())) return;
 
       const askOwnership = async (): Promise<ClassroomGenerationOwnership> => {
         try {
@@ -500,6 +521,20 @@ export function ClassroomSurface({
   return (
     <ThemeProvider>
       <MediaStageProvider value={classroomId}>
+        {previewing ? (
+          <div className="pointer-events-none fixed left-1/2 top-3 z-[60] -translate-x-1/2">
+            <span className="rounded-full border border-amber-300/70 bg-amber-50/95 px-3 py-1 text-xs font-medium text-amber-900 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/90 dark:text-amber-100">
+              {t('saas.teacherPreview')}
+            </span>
+          </div>
+        ) : null}
+        {testSeat ? (
+          <div className="pointer-events-none fixed left-1/2 top-3 z-[60] -translate-x-1/2">
+            <span className="rounded-full border border-amber-300/70 bg-amber-50/95 px-3 py-1 text-xs font-medium text-amber-900 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/90 dark:text-amber-100">
+              测试账号 · 数据不计入正式统计
+            </span>
+          </div>
+        ) : null}
         <SchoolAttendance stageId={classroomId} ready={!loading && !error && !notFound} />
         <div
           className={
@@ -526,12 +561,16 @@ export function ClassroomSurface({
             // see the state's declaration.
             <div
               className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900"
-              data-testid="classroom-not-found"
+              data-testid={localOnlyMiss ? 'classroom-local-only' : 'classroom-not-found'}
             >
               <div className="flex flex-col items-center gap-3 text-center max-w-md px-6">
                 <FileQuestion className="h-10 w-10 text-muted-foreground" />
-                <p className="text-lg font-medium">{t('classroom.notFound')}</p>
-                <p className="text-sm text-muted-foreground">{t('classroom.notFoundDesc')}</p>
+                <p className="text-lg font-medium">
+                  {t(localOnlyMiss ? 'classroom.localOnly' : 'classroom.notFound')}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t(localOnlyMiss ? 'classroom.localOnlyDesc' : 'classroom.notFoundDesc')}
+                </p>
                 <Link
                   href="/"
                   className="mt-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"

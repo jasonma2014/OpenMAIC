@@ -16,6 +16,14 @@ export interface SaasAccount {
   phone?: string;
   name?: string;
   kind?: 'teacher' | 'student';
+  isTest?: boolean;
+  courses?: Array<{
+    courseId: string;
+    courseTitle: string;
+    offeringId: string;
+    className: string;
+    lessons: Array<{ stageId: string; title: string; order: number }>;
+  }>;
   lessonBrief?: {
     grade: string;
     textbook: string;
@@ -46,6 +54,39 @@ function readLessonBrief(value: unknown): SaasAccount['lessonBrief'] {
   };
 }
 
+function readStudentCourses(value: unknown): SaasAccount['courses'] {
+  if (!Array.isArray(value)) return undefined;
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const course = entry as Record<string, unknown>;
+    if (
+      typeof course.courseId !== 'string' ||
+      typeof course.courseTitle !== 'string' ||
+      typeof course.offeringId !== 'string'
+    )
+      return [];
+    const lessons = Array.isArray(course.lessons)
+      ? course.lessons.flatMap((lesson) => {
+          if (!lesson || typeof lesson !== 'object') return [];
+          const row = lesson as Record<string, unknown>;
+          if (typeof row.stageId !== 'string' || typeof row.title !== 'string') return [];
+          return [
+            { stageId: row.stageId, title: row.title, order: Number(row.order ?? 0) },
+          ];
+        })
+      : [];
+    return [
+      {
+        courseId: course.courseId,
+        courseTitle: course.courseTitle,
+        offeringId: course.offeringId,
+        className: typeof course.className === 'string' ? course.className : '',
+        lessons,
+      },
+    ];
+  });
+}
+
 export function parseSaasSession(status: number, body: unknown): SaasSession {
   if (status === 404) return { status: 'off' };
   if (status !== 200 || !body || typeof body !== 'object') return { status: 'signed-out' };
@@ -72,6 +113,7 @@ export function parseSaasSession(status: number, body: unknown): SaasSession {
         ...(typeof record.phone === 'string' ? { phone: record.phone } : {}),
         ...(typeof record.name === 'string' ? { name: record.name } : {}),
         ...(record.kind === 'teacher' || record.kind === 'student' ? { kind: record.kind } : {}),
+        ...(record.isTest === true ? { isTest: true } : {}),
         ...(readLessonBrief(record.lessonBrief) ? { lessonBrief: readLessonBrief(record.lessonBrief) } : {}),
       },
     };
@@ -100,6 +142,10 @@ export function parseSaasSession(status: number, body: unknown): SaasSession {
       ...(record.kind === 'teacher' || record.kind === 'student' ? { kind: record.kind } : {}),
       ...(readLessonBrief(record.lessonBrief) ? { lessonBrief: readLessonBrief(record.lessonBrief) } : {}),
       ...(Array.isArray(record.orgs) ? { orgs: record.orgs as SaasAccount['orgs'] } : {}),
+      ...(record.isTest === true ? { isTest: true } : {}),
+      ...(readStudentCourses(record.courses)
+        ? { courses: readStudentCourses(record.courses) }
+        : {}),
     },
   };
 }

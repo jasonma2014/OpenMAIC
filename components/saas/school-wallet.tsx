@@ -19,7 +19,14 @@ interface Wallet {
     sandbox: boolean;
     createdAt: number;
   }>;
-  entries: Array<{ id: string; kind: string; amountMilliYuan: number; createdAt: number }>;
+  entries: Array<{
+    id: string;
+    kind: string;
+    amountMilliYuan: number;
+    createdAt: number;
+    stageId?: string;
+    lessonTitle?: string;
+  }>;
 }
 
 export function SchoolWallet({ orgId }: { orgId: string }) {
@@ -136,6 +143,7 @@ export function SchoolWallet({ orgId }: { orgId: string }) {
                   ? '+'
                   : '-'}
                 ¥{formatBalanceYuan(entry.amountMilliYuan)}
+                {entry.lessonTitle ? ` · 《${entry.lessonTitle}》` : ''}
               </li>
             ))}
           </ul>

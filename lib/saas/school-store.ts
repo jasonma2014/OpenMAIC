@@ -183,15 +183,15 @@ export function schoolRepository(db: SaasDb): SchoolRepository {
     },
     async insertCourse(course) {
       await db.query(
-        `INSERT INTO saas_course_codes (code, org_id, class_group_id, stage_id, title)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [course.code, course.orgId, course.classGroupId, course.stageId, course.title],
+        `INSERT INTO saas_course_codes (code, org_id, class_group_id, stage_id, title, offering_id)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [course.code, course.orgId, course.classGroupId, course.stageId, course.title, course.offeringId ?? null],
       );
     },
     async findCourseByCode(code) {
       const found = await db.query<CoursePass>(
         `SELECT code, org_id AS "orgId", class_group_id AS "classGroupId",
-                stage_id AS "stageId", title
+                stage_id AS "stageId", title, offering_id AS "offeringId"
            FROM saas_course_codes WHERE code = $1`,
         [code],
       );

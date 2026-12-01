@@ -13,6 +13,7 @@ import {
   BookOpenText,
   Loader2,
   Sparkles,
+  Clock3,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -536,6 +537,9 @@ function QuestionCard({
         isReview &&
           result.status === 'incorrect' &&
           'border-red-200 dark:border-red-800 shadow-sm shadow-red-50 dark:shadow-red-900/20',
+        isReview &&
+          result.status === 'pending' &&
+          'border-amber-200 dark:border-amber-800 shadow-sm shadow-amber-50 dark:shadow-amber-900/20',
       )}
     >
       {/* Left accent */}
@@ -545,6 +549,7 @@ function QuestionCard({
           !isReview && 'bg-violet-400',
           isReview && result.status === 'correct' && 'bg-emerald-400',
           isReview && result.status === 'incorrect' && 'bg-red-400',
+          isReview && result.status === 'pending' && 'bg-amber-400',
         )}
       />
 
@@ -562,6 +567,9 @@ function QuestionCard({
               isReview &&
                 result.status === 'incorrect' &&
                 'bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400',
+              isReview &&
+                result.status === 'pending' &&
+                'bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400',
             )}
           >
             {index + 1}
@@ -585,6 +593,11 @@ function QuestionCard({
           <div className="shrink-0 ml-2">
             {result.status === 'correct' && <CheckCircle2 className="w-6 h-6 text-emerald-500" />}
             {result.status === 'incorrect' && <XCircle className="w-6 h-6 text-red-400" />}
+            {result.status === 'pending' && (
+              <span className="flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                <Clock3 className="w-4 h-4" /> {t('quiz.pending')}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -613,9 +626,13 @@ function ScoreBanner({
   results: QuestionResult[];
 }) {
   const { t } = useI18n();
-  const pct = total > 0 ? Math.round((score / total) * 100) : 0;
   const correctCount = results.filter((r) => r.status === 'correct').length;
   const incorrectCount = results.filter((r) => r.status === 'incorrect').length;
+  const pendingCount = results.filter((r) => r.status === 'pending').length;
+  // Pending written answers are not a final judgment, so they must not drag the
+  // percentage down. When anything is pending the banner reports graded counts.
+  const gradedTotal = correctCount + incorrectCount;
+  const pct = gradedTotal > 0 ? Math.round((correctCount / gradedTotal) * 100) : 0;
 
   const color = pct >= 80 ? 'emerald' : pct >= 60 ? 'amber' : 'red';
   const colorMap = {
@@ -650,8 +667,10 @@ function ScoreBanner({
         <div>
           <p className="text-white/80 text-sm font-medium">{c.text}</p>
           <div className="flex items-baseline gap-1 mt-1">
-            <span className="text-4xl font-black">{score}</span>
-            <span className="text-white/60 text-lg">/ {total}</span>
+            <span className="text-4xl font-black">{pendingCount > 0 ? correctCount : score}</span>
+            <span className="text-white/60 text-lg">
+              / {pendingCount > 0 ? gradedTotal : total}
+            </span>
           </div>
           <div className="flex gap-3 mt-3 text-xs">
             <span className="flex items-center gap-1">
@@ -660,6 +679,11 @@ function ScoreBanner({
             <span className="flex items-center gap-1">
               <XCircle className="w-3.5 h-3.5" /> {incorrectCount} {t('quiz.incorrect')}
             </span>
+            {pendingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <Clock3 className="w-3.5 h-3.5" /> {pendingCount} {t('quiz.pending')}
+              </span>
+            )}
           </div>
         </div>
 
@@ -702,8 +726,11 @@ function ScoreBanner({
 export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
   const { t, locale } = useI18n();
   const schoolSession = useSaasSession();
-  const isSchoolStudent =
-    schoolSession.status === 'signed-in' && schoolSession.account.role === 'student';
+  // U03: a signed-in teacher previews with the same server-side grading and
+  // pending-review semantics as a student, but the server marks the rows
+  // is_preview and keeps them out of formal results.
+  const usesSchoolGrading =
+    schoolSession.status === 'signed-in' && schoolSession.account.role !== null;
 
   const [phase, setPhase] = useState<Phase>('not_started');
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
@@ -790,7 +817,7 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
     setPhase('submitting');
     await runQuizPersistenceTransition(
       async () => {
-        if (isSchoolStudent) {
+        if (usesSchoolGrading) {
           const response = await fetch(`/api/saas/lessons/${encodeURIComponent(stageId)}/results`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -806,19 +833,26 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
             }>;
           } | null;
           if (!response.ok) throw new Error(body?.error || '练习结果提交失败，请重试');
-          const recorded = new Map((body?.answers ?? []).map((answer) => [answer.questionId, answer]));
+          const recorded = new Map(
+            (body?.answers ?? []).map((answer) => [answer.questionId, answer]),
+          );
           setResults(
             questions.map((question) => {
               const answer = recorded.get(question.id);
-              const correct = answer?.correct === true;
-              const comment = [answer?.comment, answer?.followUp ? `再试一次：${answer.followUp.prompt}` : '']
+              // A school written answer is `null` until the teacher decides it.
+              // Keep that pending state instead of projecting it as "incorrect".
+              const correct = answer?.correct ?? null;
+              const comment = [
+                answer?.comment,
+                answer?.followUp ? `再试一次：${answer.followUp.prompt}` : '',
+              ]
                 .filter(Boolean)
                 .join('\n');
               return {
                 questionId: question.id,
-                correct: answer?.correct ?? false,
-                status: correct ? 'correct' : 'incorrect',
-                earned: correct ? (question.points ?? 1) : 0,
+                correct,
+                status: correct === true ? 'correct' : correct === false ? 'incorrect' : 'pending',
+                earned: correct === true ? (question.points ?? 1) : 0,
                 ...(comment ? { aiComment: comment } : {}),
               };
             }),
@@ -827,13 +861,22 @@ export function QuizView({ questions, sceneId, stageId }: QuizViewProps) {
         return persistQuizSubmission({ stageId, sceneId, attemptId, answers }, runtimeWriter);
       },
       viewLifetime,
-      () => setPhase(isSchoolStudent ? 'reviewing' : 'grading'),
+      () => setPhase(usesSchoolGrading ? 'reviewing' : 'grading'),
       (error) => {
         log.warn('Failed to persist quiz submission:', error);
         setRuntimeGate({ status: 'error' });
       },
     );
-  }, [attemptId, answers, questions, runtimeWriter, sceneId, stageId, viewLifetime, isSchoolStudent]);
+  }, [
+    attemptId,
+    answers,
+    questions,
+    runtimeWriter,
+    sceneId,
+    stageId,
+    viewLifetime,
+    usesSchoolGrading,
+  ]);
 
   // When entering grading phase, grade choice questions locally + call API for short-answer
   useEffect(() => {

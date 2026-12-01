@@ -718,6 +718,7 @@
     "needsReview": "Needs review",
     "correct": "correct",
     "incorrect": "incorrect",
+    "pending": "Pending review",
     "answering": "In Progress",
     "submitAnswers": "Submit Answers",
     "aiGrading": "AI is grading...",
@@ -1026,6 +1027,8 @@
     "deleteFolderConfirmRemove": "This removes the folder and its courses, including chat history.",
     "notFound": "Course not found",
     "notFoundDesc": "This course does not exist, or it has been deleted.",
+    "localOnly": "Only on its own browser",
+    "localOnlyDesc": "This course was created in another browser. Local courses open only where they were made; nothing here says the course was deleted.",
     "loadUnavailable": "Couldn't load this course",
     "loadUnavailableDesc": "The course could not be retrieved. Check your access or try again.",
     "backToHome": "Back to home"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "File too large. Please select a file smaller than 50MB",
     "courseMaterialCountLimit": "You can upload up to 5 course material files",
     "courseMaterialTotalSizeLimit": "Total course material size must be under 150MB",
-    "unsupportedCourseMaterial": "This format isn't supported by the current extractor. Switch the extractor or pick a different file."
+    "unsupportedCourseMaterial": "This format isn't supported by the current extractor. Switch the extractor or pick a different file.",
+    "grade": "Grade, e.g. Grade 3",
+    "textbook": "Textbook",
+    "periods": "Periods",
+    "baseline": "Students' prior knowledge",
+    "objectives": "Teaching objectives",
+    "lessonBriefRequired": "Please fill in the grade and teaching objectives"
   },
   "generation": {
     "pdfLoadFailed": "Failed to load PDF file, please try again",
@@ -1886,7 +1895,7 @@
       "download": "Download",
       "detailFailed": "Could not load the skill details",
       "contentLabel": "Content",
-      "builtinDetailNote": "This skill ships with 明课. Download it to import into another agent workspace.",
+      "builtinDetailNote": "This skill ships with 知序. Download it to import into another agent workspace.",
       "upload": "Upload",
       "uploading": "Uploading…",
       "uploadFailed": "Could not upload the skill. Check the file and try again.",
@@ -2042,6 +2051,7 @@
     "launchSend": "Start build"
   },
   "saas": {
+    "teacherPreview": "Teacher preview · not counted in official results",
     "loginTitle": "Sign in",
     "loginHint": "Sign in with your email and password",
     "loginSubmit": "Sign in",

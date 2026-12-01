@@ -1,0 +1,513 @@
+{
+  "ranAt": "2026-11-30T08:23:25.850Z",
+  "material": {
+    "path": "docs/fixtures/webgis/webgis-lecture.txt",
+    "chars": 19345
+  },
+  "model": "deepseek:deepseek-chat",
+  "elapsedMs": 17013,
+  "result": {
+    "created": 30,
+    "edges": 57,
+    "skipped": 0
+  },
+  "points": [
+    {
+      "orderIndex": 1,
+      "title": "地图投影",
+      "summary": "将地球表面展平为平面的数学方法，必然产生变形，研究投影即研究变形特征。",
+      "sourceRef": "地图投影 首段",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 2,
+      "title": "地图的度量属性",
+      "summary": "可在地球表面测量的属性：面积、形状、方向、方位、距离；投影以牺牲部分属性保留其他属性。",
+      "sourceRef": "地图投影 地图的度量属性 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 3,
+      "title": "变形",
+      "summary": "高斯绝妙定理证明球面不能在平面上不失真表现，所有地图投影都会变形。",
+      "sourceRef": "地图投影 变形 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 4,
+      "title": "Tissot变形椭圆",
+      "summary": "利用沿子午线比例因子h、沿纬线比例因子k及夹角θ′构建椭圆，描述变形成分数量和方向。",
+      "sourceRef": "地图投影 变形 段2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 5,
+      "title": "设计与构造",
+      "summary": "地图投影创建包括选择地球形状模型和将地理坐标转换为笛卡尔坐标或极坐标两个步骤。",
+      "sourceRef": "地图投影 设计与构造 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 6,
+      "title": "可展曲面",
+      "summary": "能展开成平面而不发生拉伸、撕裂或收缩的曲面，如圆柱、圆锥和平面；球面和椭圆面不可展。",
+      "sourceRef": "地图投影 选择投影面 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 7,
+      "title": "投影的朝向",
+      "summary": "描述可展曲面相对于地球的位置：法向（对称轴与地轴重合）、横向（与地轴成直角）或斜向。",
+      "sourceRef": "地图投影 投影的朝向 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 8,
+      "title": "标准线",
+      "summary": "切线和割线（标准线）是不变形的线；若为纬线平行线则称标准平行线。",
+      "sourceRef": "地图投影 重要的线 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 9,
+      "title": "中心子午线",
+      "summary": "地球在投影前所旋转到的子午线，通常写为λ0，与原点平行线φ0一起确定投影原点。",
+      "sourceRef": "地图投影 重要的线 段2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 10,
+      "title": "比例尺",
+      "summary": "地球仪是唯一在所有方向恒定比例的代表；地图可沿特定线实现恒定比例尺，如保角、等距等。",
+      "sourceRef": "地图投影 比例尺 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 11,
+      "title": "为天体的形状选择模型",
+      "summary": "选择球面、椭球面或大地水准面作为地球模型；球面用于小比例尺，椭球面用于大中比例尺精确地图。",
+      "sourceRef": "地图投影 为天体的形状选择模型 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 12,
+      "title": "分类",
+      "summary": "基于投影面类型（圆柱、圆锥、平面）或保留的度量属性（保方向、保形、保面积、等距、保最短路径）分类。",
+      "sourceRef": "地图投影 分类 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 13,
+      "title": "圆柱投影",
+      "summary": "正圆柱投影将经线映射为等距垂直线、纬线映射为水平线；东西向拉伸为纬度的正割，不同圆柱投影区别在南北向拉伸量。",
+      "sourceRef": "地图投影 圆柱投影 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 14,
+      "title": "伪圆柱投影",
+      "summary": "中央经线为直线段，其他经线向外弯曲，纬线为直线；沿纬线经线间距相等，保持南北关系。",
+      "sourceRef": "地图投影 伪圆柱投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 15,
+      "title": "圆锥投影",
+      "summary": "经线映射为从顶点辐射的等距线，纬线映射为以顶点为中心的圆弧；任意选择两条标准纬线以降低失真。",
+      "sourceRef": "地图投影 圆锥投影 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 16,
+      "title": "伪圆锥投影",
+      "summary": "如彭纳投影（等面积，经纬线多为曲线）和维尔纳投影（从一极到所有纬线距离准确）。",
+      "sourceRef": "地图投影 伪圆锥投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 17,
+      "title": "方位投影",
+      "summary": "从中心点出发的方向被保留，大圆在地图上为直线；具有径向对称性，r(d)为真实距离d的函数。",
+      "sourceRef": "地图投影 方位投影 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 18,
+      "title": "正形投影",
+      "summary": "局部保留角度，将无限小圆映射为无限小圆；每点局部比例尺恒定，如墨卡托投影、球极平面投影。",
+      "sourceRef": "地图投影 正形投影 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 19,
+      "title": "等面积投影",
+      "summary": "保留面积度量，一般会变形以达到此目的。",
+      "sourceRef": "地图投影 等面积投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 20,
+      "title": "等距离投影",
+      "summary": "保留一个或两个特殊点到其他所有点的距离，如等距圆柱投影、方位等距投影、等距圆锥投影。",
+      "sourceRef": "地图投影 等距离投影 段1-2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 21,
+      "title": "球心投影",
+      "summary": "大圆显示为直线，可用地球中心的透视点构造，r(d)=c tan d/R。",
+      "sourceRef": "地图投影 球心投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 22,
+      "title": "反方位投影",
+      "summary": "到固定位置B的方向对应于地图上A到B的方向，如利特罗投影、哈默反方位投影。",
+      "sourceRef": "地图投影 反方位投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 23,
+      "title": "折衷投影",
+      "summary": "放弃完全保留度量性质，在变形之间取得平衡，如罗宾森投影、温克尔三重投影、米勒圆柱投影。",
+      "sourceRef": "地图投影 折衷投影 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 24,
+      "title": "地理信息系统",
+      "summary": "结合地理学与地图学，用于输入、存储、查询、分析和显示地理数据的计算机系统，由人员、数据、硬件、软件、过程五部分组成。",
+      "sourceRef": "地理信息系统 首段",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 25,
+      "title": "地理参照数据",
+      "summary": "描述地球表面空间要素的位置和属性，包括空间数据（几何特性）和属性数据（要素信息）。",
+      "sourceRef": "地理信息系统 段2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 26,
+      "title": "3S",
+      "summary": "地理信息系统（GIS）与全球卫星导航系统（GNSS）、遥感（RS）合称3S。",
+      "sourceRef": "地理信息系统 段2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 27,
+      "title": "加拿大地理信息系统",
+      "summary": "1967年罗杰·汤姆林森博士开发，世界上第一个真正投入应用的地理信息系统，支持覆盖、数字化、拓扑结构和属性区位分离存储。",
+      "sourceRef": "地理信息系统 产生 段1",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 28,
+      "title": "栅格数据",
+      "summary": "由存放唯一值存储单元的行和列组成，分辨率取决于网格宽度，可表示区域或实物。",
+      "sourceRef": "地理信息系统 资料展现 段2",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 29,
+      "title": "矢量数据",
+      "summary": "利用点、线、面等几何图形表现客观对象，可表示连续变化领域如等高线和TIN。",
+      "sourceRef": "地理信息系统 资料展现 段3",
+      "status": "draft"
+    },
+    {
+      "orderIndex": 30,
+      "title": "GIS空间分析",
+      "summary": "从空间位置、联系研究空间事物并定量描述，回答What、Where、How，是GIS与计算机制图软件区别的主要特征。",
+      "sourceRef": "地理信息系统 GIS空间分析 段1",
+      "status": "draft"
+    }
+  ],
+  "edges": [
+    {
+      "from": "投影的朝向",
+      "to": "标准线",
+      "kind": "related"
+    },
+    {
+      "from": "设计与构造",
+      "to": "可展曲面",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "等面积投影",
+      "to": "折衷投影",
+      "kind": "related"
+    },
+    {
+      "from": "圆锥投影",
+      "to": "伪圆锥投影",
+      "kind": "related"
+    },
+    {
+      "from": "为天体的形状选择模型",
+      "to": "地图投影",
+      "kind": "related"
+    },
+    {
+      "from": "等距离投影",
+      "to": "球心投影",
+      "kind": "related"
+    },
+    {
+      "from": "设计与构造",
+      "to": "为天体的形状选择模型",
+      "kind": "contains"
+    },
+    {
+      "from": "比例尺",
+      "to": "正形投影",
+      "kind": "related"
+    },
+    {
+      "from": "标准线",
+      "to": "圆锥投影",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "正形投影",
+      "kind": "contains"
+    },
+    {
+      "from": "地图投影",
+      "to": "地图的度量属性",
+      "kind": "related"
+    },
+    {
+      "from": "可展曲面",
+      "to": "圆锥投影",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "方位投影",
+      "to": "反方位投影",
+      "kind": "related"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "栅格数据",
+      "kind": "contains"
+    },
+    {
+      "from": "地图投影",
+      "to": "GIS空间分析",
+      "kind": "related"
+    },
+    {
+      "from": "变形",
+      "to": "Tissot变形椭圆",
+      "kind": "related"
+    },
+    {
+      "from": "可展曲面",
+      "to": "方位投影",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "中心子午线",
+      "to": "圆柱投影",
+      "kind": "related"
+    },
+    {
+      "from": "可展曲面",
+      "to": "圆柱投影",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "正形投影",
+      "to": "等面积投影",
+      "kind": "related"
+    },
+    {
+      "from": "圆柱投影",
+      "to": "伪圆柱投影",
+      "kind": "related"
+    },
+    {
+      "from": "Tissot变形椭圆",
+      "to": "正形投影",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "折衷投影",
+      "kind": "contains"
+    },
+    {
+      "from": "Tissot变形椭圆",
+      "to": "等面积投影",
+      "kind": "related"
+    },
+    {
+      "from": "地图投影",
+      "to": "设计与构造",
+      "kind": "contains"
+    },
+    {
+      "from": "GIS空间分析",
+      "to": "矢量数据",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "分类",
+      "to": "伪圆锥投影",
+      "kind": "contains"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "矢量数据",
+      "kind": "contains"
+    },
+    {
+      "from": "变形",
+      "to": "比例尺",
+      "kind": "related"
+    },
+    {
+      "from": "设计与构造",
+      "to": "投影的朝向",
+      "kind": "contains"
+    },
+    {
+      "from": "栅格数据",
+      "to": "矢量数据",
+      "kind": "related"
+    },
+    {
+      "from": "地图投影",
+      "to": "变形",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "GIS空间分析",
+      "kind": "contains"
+    },
+    {
+      "from": "分类",
+      "to": "等面积投影",
+      "kind": "contains"
+    },
+    {
+      "from": "投影的朝向",
+      "to": "圆柱投影",
+      "kind": "related"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "地图投影",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "伪圆柱投影",
+      "kind": "contains"
+    },
+    {
+      "from": "地图投影",
+      "to": "地理信息系统",
+      "kind": "related"
+    },
+    {
+      "from": "正形投影",
+      "to": "反方位投影",
+      "kind": "related"
+    },
+    {
+      "from": "中心子午线",
+      "to": "标准线",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "圆柱投影",
+      "kind": "contains"
+    },
+    {
+      "from": "方位投影",
+      "to": "球心投影",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "方位投影",
+      "kind": "contains"
+    },
+    {
+      "from": "加拿大地理信息系统",
+      "to": "栅格数据",
+      "kind": "related"
+    },
+    {
+      "from": "可展曲面",
+      "to": "标准线",
+      "kind": "related"
+    },
+    {
+      "from": "地理参照数据",
+      "to": "矢量数据",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "分类",
+      "to": "球心投影",
+      "kind": "contains"
+    },
+    {
+      "from": "地理参照数据",
+      "to": "栅格数据",
+      "kind": "prerequisite"
+    },
+    {
+      "from": "分类",
+      "to": "等距离投影",
+      "kind": "contains"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "地理参照数据",
+      "kind": "contains"
+    },
+    {
+      "from": "比例尺",
+      "to": "等距离投影",
+      "kind": "related"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "加拿大地理信息系统",
+      "kind": "related"
+    },
+    {
+      "from": "地理信息系统",
+      "to": "3S",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "圆锥投影",
+      "kind": "contains"
+    },
+    {
+      "from": "标准线",
+      "to": "比例尺",
+      "kind": "related"
+    },
+    {
+      "from": "分类",
+      "to": "反方位投影",
+      "kind": "contains"
+    },
+    {
+      "from": "加拿大地理信息系统",
+      "to": "矢量数据",
+      "kind": "related"
+    }
+  ]
+}

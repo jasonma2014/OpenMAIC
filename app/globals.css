@@ -72,7 +72,11 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #722ed1;
+  --primary: #283b73;
+  /* Wordmark ink: the brand's deep indigo on light surfaces, a readable
+     tint of it on dark ones. Kept separate from `--primary` so brand text
+     does not shift when UI accent colors change. */
+  --brand-ink: #283b73;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -107,7 +111,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: #8b47ea;
+  --primary: #8ca0d6;
+  --brand-ink: #a8bbeb;
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);

@@ -718,6 +718,7 @@
     "needsReview": "À revoir",
     "correct": "correcte",
     "incorrect": "incorrecte",
+    "pending": "En attente de correction",
     "answering": "En cours",
     "submitAnswers": "Valider mes réponses",
     "aiGrading": "Correction par l’IA…",
@@ -1026,6 +1027,8 @@
     "ungrouped": "Non classés",
     "notFound": "Cours introuvable",
     "notFoundDesc": "Ce cours n’existe pas ou a été supprimé.",
+    "localOnly": "Uniquement dans le navigateur de création",
+    "localOnlyDesc": "Les cours locaux ne s’ouvrent que là où ils ont été créés. Leur absence ne signifie pas qu’ils sont supprimés.",
     "loadUnavailable": "Impossible de charger ce cours",
     "loadUnavailableDesc": "Le cours n'a pas pu être récupéré. Vérifiez votre accès ou réessayez.",
     "backToHome": "Retour à l’accueil"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "Fichier trop volumineux. Veuillez choisir un fichier de moins de 50 Mo",
     "courseMaterialCountLimit": "Vous pouvez envoyer jusqu’à 5 supports de cours",
     "courseMaterialTotalSizeLimit": "La taille totale des supports de cours doit rester sous 150 Mo",
-    "unsupportedCourseMaterial": "Ce format n’est pas pris en charge par l’extracteur actuel. Changez d’extracteur ou choisissez un autre fichier."
+    "unsupportedCourseMaterial": "Ce format n’est pas pris en charge par l’extracteur actuel. Changez d’extracteur ou choisissez un autre fichier.",
+    "grade": "Niveau, par ex. 3e année",
+    "textbook": "Manuel",
+    "periods": "Séances",
+    "baseline": "Connaissances préalables",
+    "objectives": "Objectifs pédagogiques",
+    "lessonBriefRequired": "Indiquez le niveau et les objectifs pédagogiques"
   },
   "generation": {
     "pdfLoadFailed": "Échec du chargement du fichier PDF, veuillez réessayer",
@@ -1886,7 +1895,7 @@
       "download": "Télécharger",
       "detailFailed": "Impossible de charger les détails du skill",
       "contentLabel": "Contenu",
-      "builtinDetailNote": "Ce skill est fourni avec 明课. Téléchargez-le pour l’importer dans un autre espace de travail d’agent.",
+      "builtinDetailNote": "Ce skill est fourni avec 知序. Téléchargez-le pour l’importer dans un autre espace de travail d’agent.",
       "upload": "Importer",
       "uploading": "Importation…",
       "uploadFailed": "Impossible d’importer le skill. Vérifiez le fichier et réessayez.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "Aperçu enseignant · non compté dans les résultats officiels"
   }
 }

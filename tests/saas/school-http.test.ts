@@ -1,6 +1,9 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { ensureSaasSchema, registerOrgAdmin, type SaasDb } from '@/lib/saas/accounts';
+import { registerEmailAccount } from '@/lib/saas/school';
+import { schoolRepository } from '@/lib/saas/school-store';
+import { startAccountSession } from '@/lib/saas/desk';
 import {
   registerFromBody,
   loginFromBody,
@@ -423,7 +426,10 @@ it('publishes in the reserved class and refuses another teacher even when a cour
     }),
     { params: Promise.resolve({ stageId: lesson.stageId }) },
   );
-  expect(await meta.json()).toMatchObject({ isOwner: false });
+  // U03: course team ownership is independent of class administration, so the
+  // teacher keeps content edit rights after losing the class; publishing to
+  // that class still requires managing it and remains 403.
+  expect(await meta.json()).toMatchObject({ isOwner: true });
 });
 
 it('treats simultaneous school applications as one pending application', async () => {
@@ -687,4 +693,187 @@ it('does not process an application from a different current school', async () =
   expect(
     (await (await schoolActionFromBody({ action: 'switch', orgId: admin.orgId })).json()).requests,
   ).toHaveLength(1);
+});
+
+it('closes public student registration, joining and course codes in university mode', async () => {
+  vi.stubEnv('OPENMAIC_UNIVERSITY_MODE', 'true');
+  try {
+    const rejected = await registerFromBody({
+      email: 'university-student@school.test',
+      password: 'classroom-pass',
+      name: '学生',
+      kind: 'student',
+    });
+    expect(rejected.status).toBe(403);
+
+    const admin = await registerOrgAdmin(
+      state.db!,
+      {
+        email: 'university-admin@school.test',
+        password: 'classroom-pass',
+        orgName: '高校',
+      },
+      1000,
+    );
+    const schools = schoolRepository(state.db!);
+    const student = await registerEmailAccount({
+      schools,
+      email: 'university-enrolled@school.test',
+      password: 'classroom-pass',
+      name: '在册学生',
+      kind: 'student',
+    });
+    await state.db!.query(
+      "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')",
+      [admin.principal.orgId, student.id],
+    );
+    state.token = await startAccountSession(state.db!, student.id, admin.principal.orgId);
+
+    expect((await schoolActionFromBody({ action: 'course-entry', code: 'ANY' })).status).toBe(403);
+    expect((await schoolActionFromBody({ action: 'apply', joinCode: 'ANY' })).status).toBe(403);
+  } finally {
+    vi.stubEnv('OPENMAIC_UNIVERSITY_MODE', 'false');
+  }
+});
+
+it('lets only the school administrator mark a student as a test seat', async () => {
+  const admin = await (
+    await registerFromBody({
+      email: 'seat-admin@school.test',
+      password: 'classroom-pass',
+      name: '管理员',
+      kind: 'teacher',
+      action: 'create',
+      orgName: '席位学校',
+    })
+  ).json();
+  const adminToken = state.token;
+  await registerFromBody({
+    email: 'seat-pupil@school.test',
+    password: 'classroom-pass',
+    name: '测试同学',
+    kind: 'student',
+    joinCode: admin.joinCode,
+  });
+  const pupilToken = state.token;
+  state.token = adminToken;
+  const pending = await (await currentSession()).json();
+  await schoolActionFromBody({
+    action: 'decide',
+    requestId: pending.requests[0].id,
+    decision: 'approve',
+  });
+  const member = (await (await currentSession()).json()).members.find(
+    (row: { role: string }) => row.role === 'student',
+  );
+  const isTest = async () =>
+    (
+      await state.db!.query<{ is_test: boolean }>(
+        'SELECT is_test FROM saas_memberships WHERE org_id = $1 AND user_id = $2',
+        [admin.orgId, member.userId],
+      )
+    ).rows[0].is_test;
+
+  state.token = pupilToken;
+  expect(
+    (await schoolActionFromBody({ action: 'test-seat', userId: member.userId, isTest: true }))
+      .status,
+  ).toBe(400);
+  expect(await isTest()).toBe(false);
+
+  state.token = adminToken;
+  expect(
+    (await schoolActionFromBody({ action: 'test-seat', userId: member.userId, isTest: true }))
+      .status,
+  ).toBe(200);
+  expect(await isTest()).toBe(true);
+  expect(
+    (await schoolActionFromBody({ action: 'test-seat', userId: 'not-a-member', isTest: true }))
+      .status,
+  ).toBe(400);
+  expect(await isTest()).toBe(true);
+});
+
+it('turns pasted material into draft knowledge points in the order given', async () => {
+  await registerFromBody({
+    email: 'graph-admin@school.test',
+    password: 'classroom-pass',
+    name: '图谱老师',
+    kind: 'teacher',
+    action: 'create',
+    orgName: '图谱学校',
+  });
+  const course = await (
+    await schoolActionFromBody({ action: 'course-create', title: 'WEBGIS', grade: '大三' })
+  ).json();
+  const courseId = course.course.id as string;
+
+  vi.stubEnv('MINGKE_KNOWLEDGE_STUB', '1');
+  try {
+    const first = await (
+      await schoolActionFromBody({
+        action: 'knowledge-extract',
+        courseId,
+        text: '投影：球面到平面\n坐标系：位置的参照系\nWMS：地图瓦片发布规范',
+      })
+    ).json();
+    expect(first).toMatchObject({ created: 3, edges: 2, skipped: 0 });
+
+    const listed = await (
+      await schoolActionFromBody({ action: 'knowledge-list', courseId })
+    ).json();
+    expect(listed.points.map((point: { title: string }) => point.title)).toEqual([
+      '投影：球面到平面',
+      '坐标系：位置的参照系',
+      'WMS：地图瓦片发布规范',
+    ]);
+    expect(listed.points.map((point: { orderIndex: number }) => point.orderIndex)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(listed.points.every((point: { status: string }) => point.status === 'draft')).toBe(true);
+
+    // Re-running on the same material adds no duplicates, so review stays honest.
+    const again = await (
+      await schoolActionFromBody({
+        action: 'knowledge-extract',
+        courseId,
+        text: '投影：球面到平面\n坐标系：位置的参照系\nWMS：地图瓦片发布规范',
+      })
+    ).json();
+    expect(again).toMatchObject({ created: 0, skipped: 3 });
+  } finally {
+    vi.stubEnv('MINGKE_KNOWLEDGE_STUB', '');
+  }
+});
+
+it('merges knowledge points and maps a lesson through the school action API', async () => {
+  await registerFromBody({
+    email: 'merge-admin@school.test',
+    password: 'classroom-pass',
+    name: '合并老师',
+    kind: 'teacher',
+    action: 'create',
+    orgName: '合并学校',
+  });
+  const course = await (
+    await schoolActionFromBody({ action: 'course-create', title: '地理信息', grade: '大三' })
+  ).json();
+  const courseId = course.course.id as string;
+  const a = await (
+    await schoolActionFromBody({ action: 'knowledge-create', courseId, title: '地图投影' })
+  ).json();
+  const b = await (
+    await schoolActionFromBody({ action: 'knowledge-create', courseId, title: '投影方法' })
+  ).json();
+  const merge = await (
+    await schoolActionFromBody({
+      action: 'knowledge-merge',
+      courseId,
+      fromId: b.point.id,
+      intoId: a.point.id,
+    })
+  ).json();
+  expect(merge.merge).toMatchObject({ mergedInto: a.point.id, edgesMoved: 0, edgesDropped: 0 });
+  const listed = await (await schoolActionFromBody({ action: 'knowledge-list', courseId })).json();
+  expect(listed.points).toHaveLength(1);
 });

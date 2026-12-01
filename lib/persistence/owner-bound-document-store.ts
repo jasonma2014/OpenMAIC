@@ -26,13 +26,18 @@ export interface TransactionSource {
   connect(): Promise<PoolClientLike>;
 }
 
+export type DocumentMutationFence = (
+  queryable: Queryable,
+  phase: 'beforeWrite' | 'beforeCommit',
+) => Promise<void>;
+
 export interface OwnerBoundDocumentStoreOptions {
   pool: TransactionSource;
   ownerId: string;
   validateScene: SceneValidator;
   validateStage: StageValidator;
-  /** Runner-only lease fence, evaluated inside every mutation transaction. */
-  mutationFence?: (queryable: Queryable) => Promise<void>;
+  /** Lease fence, evaluated inside every mutation transaction. */
+  mutationFence?: DocumentMutationFence;
 }
 
 type OwnershipMode = 'create' | 'mutate' | 'read' | 'delete' | 'library';
@@ -243,7 +248,9 @@ export function createOwnerBoundDocumentStore<
       try {
         const queryable = queryableFor(client);
         const operation = pending.operation;
-        if (operation && operation.mode !== 'read') await options.mutationFence?.(queryable);
+        if (operation && operation.mode !== 'read') {
+          await options.mutationFence?.(queryable, 'beforeWrite');
+        }
         if (operation?.stageId) {
           const lock = operation.mode === 'read' ? 'FOR SHARE' : 'FOR UPDATE';
           const result = await queryable.query<RawOwnershipRow>(
@@ -275,7 +282,9 @@ export function createOwnerBoundDocumentStore<
         if (operation?.mode === 'create') {
           await claimStageMeta(queryable, operation.stageId!, options.ownerId);
         }
-        if (operation && operation.mode !== 'read') await options.mutationFence?.(queryable);
+        if (operation && operation.mode !== 'read') {
+          await options.mutationFence?.(queryable, 'beforeCommit');
+        }
         await client.query('COMMIT');
         return result;
       } catch (error) {

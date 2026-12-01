@@ -22,10 +22,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Whitelist: access-code endpoints, health check
+  // Whitelist: access-code endpoints, health check, and the secret-authenticated
+  // background generation executor (its own header check rejects strangers).
   if (
     pathname.startsWith('/api/access-code/') ||
     pathname === '/api/health' ||
+    (pathname === '/api/saas/generation/worker' && request.method === 'POST') ||
     (pathname === '/api/saas/payments/alipay/notify' && request.method === 'POST')
   ) {
     return NextResponse.next();

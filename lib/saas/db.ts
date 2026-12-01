@@ -36,6 +36,8 @@ export function saasDbFromPool(pool: Pool): SaasDb {
   return database;
 }
 
+let schemaReady: Promise<void> | undefined;
+
 /** Opens the app database and creates the SaaS tables if they are missing. */
 export async function openSaasDb(): Promise<SaasDb> {
   const connectionString = process.env.DATABASE_URL?.trim();
@@ -44,6 +46,13 @@ export async function openSaasDb(): Promise<SaasDb> {
   }
   const provider = await getServerPersistenceProvider(connectionString);
   const db = saasDbFromPool(provider.pool);
-  await ensureSaasSchema(db);
+  // Schema setup is process-once: it contains DDL and backfills, and running
+  // it inside every request serialized all request handling behind the
+  // advisory lock.
+  schemaReady ??= ensureSaasSchema(db).catch((error) => {
+    schemaReady = undefined;
+    throw error;
+  });
+  await schemaReady;
   return db;
 }

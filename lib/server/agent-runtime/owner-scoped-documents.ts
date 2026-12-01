@@ -7,10 +7,12 @@ import type {
 import { withPlainJsonDocumentWrites } from '@/lib/document-store/plain-json-store';
 import type { AppStage } from '@/lib/document-store/persistence-types';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
-import { createOwnerBoundDocumentStore } from '@/lib/persistence/owner-bound-document-store';
+import {
+  createOwnerBoundDocumentStore,
+  type DocumentMutationFence,
+} from '@/lib/persistence/owner-bound-document-store';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import type { AppScene } from '@/lib/types/stage';
-import type { Queryable } from '@openmaic/storage/document/pg';
 
 /**
  * The owner-bound document store for one HTTP request, plus the
@@ -34,7 +36,7 @@ export type OwnerScopedDocumentStore = DocumentStore<AppScene, AppStage> &
  */
 export async function getOwnerScopedDocumentStore(
   ownerId: string,
-  mutationFence?: (queryable: Queryable) => Promise<void>,
+  mutationFence?: DocumentMutationFence,
 ): Promise<OwnerScopedDocumentStore> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   return withPlainJsonDocumentWrites(

@@ -718,6 +718,7 @@
     "needsReview": "Precisa revisar",
     "correct": "correta",
     "incorrect": "incorreta",
+    "pending": "Pendente de correção",
     "answering": "Em andamento",
     "submitAnswers": "Enviar Respostas",
     "aiGrading": "A IA está corrigindo...",
@@ -1026,6 +1027,8 @@
     "deleteFolderConfirmRemove": "Isto remove a pasta e seus cursos, incluindo o histórico de chat.",
     "notFound": "Curso não encontrado",
     "notFoundDesc": "Este curso não existe ou foi excluído.",
+    "localOnly": "Apenas no navegador onde foi criado",
+    "localOnlyDesc": "Cursos locais só abrem onde foram criados. A ausência não significa que o curso foi excluído.",
     "loadUnavailable": "Não foi possível carregar este curso",
     "loadUnavailableDesc": "Não foi possível obter o curso. Verifique seu acesso ou tente novamente.",
     "backToHome": "Voltar ao início"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "Arquivo muito grande. Selecione um arquivo com menos de 50 MB",
     "courseMaterialCountLimit": "Você pode enviar até 5 arquivos de material do curso",
     "courseMaterialTotalSizeLimit": "O tamanho total dos materiais deve ser menor que 150 MB",
-    "unsupportedCourseMaterial": "O extrator atual não suporta este formato. Troque o extrator ou escolha outro arquivo."
+    "unsupportedCourseMaterial": "O extrator atual não suporta este formato. Troque o extrator ou escolha outro arquivo.",
+    "grade": "Série, por exemplo 3.º ano",
+    "textbook": "Livro didático",
+    "periods": "Aulas",
+    "baseline": "Conhecimentos prévios",
+    "objectives": "Objetivos de aprendizagem",
+    "lessonBriefRequired": "Informe a série e os objetivos"
   },
   "generation": {
     "pdfLoadFailed": "Falha ao carregar o PDF, tente novamente",
@@ -1886,7 +1895,7 @@
       "download": "Baixar",
       "detailFailed": "Não foi possível carregar os detalhes do skill",
       "contentLabel": "Conteúdo",
-      "builtinDetailNote": "Este skill acompanha o 明课. Baixe-o para importar em outro espaço de trabalho de agente.",
+      "builtinDetailNote": "Este skill acompanha o 知序. Baixe-o para importar em outro espaço de trabalho de agente.",
       "upload": "Enviar",
       "uploading": "Enviando…",
       "uploadFailed": "Não foi possível enviar o skill. Verifique o arquivo e tente novamente.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "Prévia do professor · não conta nos resultados oficiais"
   }
 }

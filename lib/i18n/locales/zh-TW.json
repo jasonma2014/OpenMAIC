@@ -703,6 +703,7 @@
     "needsReview": "需要複習",
     "correct": "正確",
     "incorrect": "錯誤",
+    "pending": "待批閱",
     "answering": "答題中",
     "submitAnswers": "提交答案",
     "aiGrading": "AI 正在批改中...",
@@ -1011,6 +1012,8 @@
     "deleteFolderAndCourses_other": "刪除資料夾和 {{count}} 門課程",
     "notFound": "找不到這門課程",
     "notFoundDesc": "課程不存在，或已被刪除。",
+    "localOnly": "這門課只存在於建立它的瀏覽器",
+    "localOnlyDesc": "本地課程只能在建立它的瀏覽器中開啟。看不到它，不等於這門課已被刪除。",
     "loadUnavailable": "暫時無法載入這門課程",
     "loadUnavailableDesc": "無法取得課程，請檢查存取權限或重試。",
     "backToHome": "返回首頁"
@@ -1024,7 +1027,13 @@
     "fileTooLarge": "檔案過大，請選擇小於 50MB 的檔案",
     "courseMaterialCountLimit": "最多可上傳 5 個課程材料檔案",
     "courseMaterialTotalSizeLimit": "課程材料總大小需小於 150MB",
-    "unsupportedCourseMaterial": "目前的解析器不支援此格式，請切換解析器或選擇其他檔案"
+    "unsupportedCourseMaterial": "目前的解析器不支援此格式，請切換解析器或選擇其他檔案",
+    "grade": "年級，例如三年級",
+    "textbook": "教材",
+    "periods": "課時",
+    "baseline": "學生基礎",
+    "objectives": "教學目標",
+    "lessonBriefRequired": "請填寫年級和教學目標"
   },
   "generation": {
     "pdfLoadFailed": "無法載入 PDF 檔案，請重試",
@@ -1871,7 +1880,7 @@
       "download": "下載",
       "detailFailed": "技能詳情載入失敗",
       "contentLabel": "正文",
-      "builtinDetailNote": "該技能隨 明课 提供。下載後可匯入其他智能體工作台。",
+      "builtinDetailNote": "該技能隨 知序 提供。下載後可匯入其他智能體工作台。",
       "upload": "上傳",
       "uploading": "正在上傳…",
       "uploadFailed": "技能上傳失敗。請檢查檔案後重試。",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "教師預覽 · 資料不計入正式統計"
   }
 }

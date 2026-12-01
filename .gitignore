@@ -75,6 +75,10 @@ next-env.d.ts
 # docs
 /docs/*
 !/docs/mingke-next-stage.md
+!/docs/university-platform-roadmap.md
+!/docs/university-platform-deeptutor-adoption.md
+!/docs/evidence/
+!/docs/evidence/*.png
 # Eval results
 eval/whiteboard-layout/results/
 eval/outline-language/results/
@@ -92,7 +96,7 @@ e2e/screenshots/
 e2e/__screenshots-619/
 /.playwright-mcp/
 
-# AOCI agent host integration (machine-bound; do not commit)
+# Agent host integration (machine-bound; do not commit)
 .codex/config.toml
 .codex/config.toml.backup.*
 .pi/mcp.json

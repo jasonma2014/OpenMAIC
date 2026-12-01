@@ -25,10 +25,10 @@ export interface BrandConfig {
 
 /** The default brand: the product itself, with no vendor overrides. */
 export const DEFAULT_BRAND: BrandConfig = {
-  productName: '明课',
-  shortName: '明课',
+  productName: '知序',
+  shortName: '知序',
   logoSrc: '/logo-horizontal.png',
   logoHasWordmark: false,
-  markSrc: '/mingke-mark.svg',
-  themeColor: '#722ed1',
+  markSrc: '/zhixu-mark.svg',
+  themeColor: '#283b73',
 };

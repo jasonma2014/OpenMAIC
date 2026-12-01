@@ -133,6 +133,229 @@ ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS periods text NOT NULL DEFAULT 
 ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS objectives text NOT NULL DEFAULT '';
 ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS baseline text NOT NULL DEFAULT '';
 
+-- U03: course structure above the reusable lesson resource. A course owns
+-- chapters and teams. A semester offering binds it to a teaching class, and
+-- enrollments decide which students may read its shared resources.
+CREATE TABLE IF NOT EXISTS saas_departments (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS saas_courses (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  title text NOT NULL,
+  grade text NOT NULL DEFAULT '',
+  subject text NOT NULL DEFAULT '',
+  department_id text REFERENCES saas_departments(id),
+  created_by text NOT NULL REFERENCES saas_users(id),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'archived')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS saas_course_chapters (
+  id text PRIMARY KEY,
+  course_id text NOT NULL REFERENCES saas_courses(id),
+  title text NOT NULL,
+  order_index integer NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (course_id, order_index)
+);
+
+CREATE TABLE IF NOT EXISTS saas_course_team (
+  course_id text NOT NULL REFERENCES saas_courses(id),
+  user_id text NOT NULL REFERENCES saas_users(id),
+  role text NOT NULL CHECK (role IN ('owner', 'teacher', 'assistant')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (course_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS saas_terms (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  name text NOT NULL,
+  starts_on date,
+  ends_on date,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS saas_offerings (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  course_id text NOT NULL REFERENCES saas_courses(id),
+  class_group_id text NOT NULL REFERENCES saas_class_groups(id),
+  term_id text REFERENCES saas_terms(id),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('planned', 'active', 'closed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (course_id, class_group_id, term_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS saas_offerings_scope_key
+  ON saas_offerings (course_id, class_group_id, COALESCE(term_id, ''));
+
+CREATE TABLE IF NOT EXISTS saas_enrollments (
+  offering_id text NOT NULL REFERENCES saas_offerings(id),
+  student_id text NOT NULL REFERENCES saas_users(id),
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'dropped')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (offering_id, student_id)
+);
+
+-- U16-d: where an enrollment came from, so a stale roster import can be told
+-- apart from a single hand-made enrollment when reconciling.
+ALTER TABLE saas_enrollments ADD COLUMN IF NOT EXISTS enrollment_source text NOT NULL DEFAULT 'manual';
+
+-- U16-a: a student account is opened by the school, not by public sign-up. The
+-- invite carries the same offering enrollment that grants course access, so
+-- accepting it and being enrolled cannot drift apart.
+CREATE TABLE IF NOT EXISTS saas_student_invites (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  user_id text NOT NULL REFERENCES saas_users(id),
+  offering_id text NOT NULL REFERENCES saas_offerings(id),
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  accepted_at timestamptz,
+  created_by text NOT NULL REFERENCES saas_users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- U06-a: the knowledge points a course is taught from, and the relations
+-- between them. Edges cascade with their points so a delete cannot leave a
+-- dangling relation behind.
+CREATE TABLE IF NOT EXISTS saas_knowledge_points (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  course_id text NOT NULL REFERENCES saas_courses(id) ON DELETE CASCADE,
+  chapter_id text REFERENCES saas_course_chapters(id) ON DELETE SET NULL,
+  title text NOT NULL,
+  summary text NOT NULL DEFAULT '',
+  source_ref text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
+  created_by text NOT NULL REFERENCES saas_users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- U06-d: one node table, three node kinds. Objectives and questions live in
+-- the same graph so a covers/related edge can tie them to knowledge points
+-- without a second join table. standard_answer only matters on a question
+-- and is snapshotted into every self-assessment at answer time.
+ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'knowledge'
+  CHECK (kind IN ('knowledge', 'objective', 'question'));
+ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS standard_answer text NOT NULL DEFAULT '';
+
+-- U06-b: display order within the course. This is presentation, not pedagogy:
+-- the teaching sequence that actually constrains learning lives in chapters and
+-- prerequisite edges, and the two are allowed to disagree.
+ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS order_index integer NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS saas_knowledge_points_order_idx
+  ON saas_knowledge_points (course_id, order_index);
+
+CREATE INDEX IF NOT EXISTS saas_knowledge_points_course_idx
+  ON saas_knowledge_points (course_id, created_at);
+
+-- U06-a: which courseware (lesson) teaches which knowledge points, and which
+-- chapter a lesson belongs to. A lesson may serve several points and a point
+-- may be taught by several lessons. Deleting either side cleans up here.
+CREATE TABLE IF NOT EXISTS saas_lesson_knowledge (
+  lesson_id text NOT NULL REFERENCES saas_lessons(stage_id) ON DELETE CASCADE,
+  point_id text NOT NULL REFERENCES saas_knowledge_points(id) ON DELETE CASCADE,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  PRIMARY KEY (lesson_id, point_id)
+);
+
+CREATE TABLE IF NOT EXISTS saas_knowledge_edges (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  course_id text NOT NULL REFERENCES saas_courses(id) ON DELETE CASCADE,
+  from_id text NOT NULL REFERENCES saas_knowledge_points(id) ON DELETE CASCADE,
+  to_id text NOT NULL REFERENCES saas_knowledge_points(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
+  created_by text NOT NULL REFERENCES saas_users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (from_id, to_id, kind)
+);
+
+-- U06-d: covers ties an objective or a question to the knowledge points it
+-- aims at. The CHECK migration itself lives in KNOWLEDGE_EDGE_KIND_MIGRATION
+-- below because this schema is split on semicolons before execution.
+
+-- U06-d: a student's (or teacher preview's) self-assessment against a
+-- question. The standard answer is snapshotted here, so later edits to the
+-- question never rewrite what the answer was judged against. data_origin
+-- keeps preview/test answers out of any formal claim.
+CREATE TABLE IF NOT EXISTS saas_question_self_assessments (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  question_id text NOT NULL REFERENCES saas_knowledge_points(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES saas_users(id),
+  lesson_id text REFERENCES saas_lessons(stage_id) ON DELETE SET NULL,
+  data_origin text NOT NULL CHECK (data_origin IN ('formal', 'teacher_preview', 'test_student')),
+  answer text NOT NULL DEFAULT '',
+  standard_answer text NOT NULL DEFAULT '',
+  rating text NOT NULL CHECK (rating IN ('mastered', 'partial', 'not_yet')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS saas_knowledge_edges_course_idx
+  ON saas_knowledge_edges (course_id, created_at);
+
+ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS course_id text REFERENCES saas_courses(id);
+ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS chapter_id text REFERENCES saas_course_chapters(id);
+ALTER TABLE saas_lessons ADD COLUMN IF NOT EXISTS offering_id text REFERENCES saas_offerings(id);
+
+-- Backfill one course, chapter and offering per pre-U03 lesson. Deterministic
+-- ids keep this migration idempotent and preserve every original stage id.
+INSERT INTO saas_courses (id, org_id, title, grade, subject, created_by)
+SELECT 'c_' || md5(l.stage_id), l.org_id, l.title, l.grade, l.subject, l.created_by
+FROM saas_lessons l
+WHERE l.course_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM saas_courses c WHERE c.id = 'c_' || md5(l.stage_id));
+
+INSERT INTO saas_course_chapters (id, course_id, title, order_index)
+SELECT 'ch_' || md5(l.stage_id), 'c_' || md5(l.stage_id), '课程内容', 0
+FROM saas_lessons l
+WHERE l.course_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM saas_course_chapters ch WHERE ch.id = 'ch_' || md5(l.stage_id));
+
+INSERT INTO saas_offerings (id, org_id, course_id, class_group_id, status)
+SELECT 'of_' || md5(l.stage_id), l.org_id, 'c_' || md5(l.stage_id), l.class_group_id, 'active'
+FROM saas_lessons l
+WHERE l.course_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM saas_offerings o WHERE o.id = 'of_' || md5(l.stage_id));
+
+INSERT INTO saas_course_team (course_id, user_id, role)
+SELECT 'c_' || md5(l.stage_id), l.created_by, 'owner'
+FROM saas_lessons l
+WHERE l.course_id IS NULL
+ON CONFLICT (course_id, user_id) DO NOTHING;
+
+UPDATE saas_lessons l
+SET course_id = 'c_' || md5(l.stage_id),
+    chapter_id = 'ch_' || md5(l.stage_id),
+    offering_id = 'of_' || md5(l.stage_id)
+WHERE l.course_id IS NULL;
+
+ALTER TABLE saas_course_codes ADD COLUMN IF NOT EXISTS offering_id text REFERENCES saas_offerings(id);
+UPDATE saas_course_codes c
+SET offering_id = l.offering_id
+FROM saas_lessons l
+WHERE l.stage_id = c.stage_id AND l.org_id = c.org_id AND c.offering_id IS NULL;
+ALTER TABLE saas_course_codes DROP CONSTRAINT IF EXISTS saas_course_codes_org_id_stage_id_key;
+CREATE UNIQUE INDEX IF NOT EXISTS saas_course_codes_offering_key
+  ON saas_course_codes (offering_id) WHERE offering_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS saas_course_codes_class_stage_key
+  ON saas_course_codes (org_id, class_group_id, stage_id);
+
 CREATE TABLE IF NOT EXISTS saas_wallet_topups (
   id text PRIMARY KEY,
   org_id text NOT NULL REFERENCES saas_orgs(id),
@@ -153,6 +376,18 @@ CREATE TABLE IF NOT EXISTS saas_generation_jobs (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- U02: leases, retries and breakpoints. Existing rows keep working because
+-- every column is additive and defaults are inert.
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS lease_token text;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS lease_expires_at timestamptz;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS checkpoint jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS started_at timestamptz;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+-- U02: every model call a lesson caused is attributable to that lesson, so a
+-- failed write-back can still be traced in the wallet ledger.
+ALTER TABLE saas_ledger ADD COLUMN IF NOT EXISTS stage_id text;
+
 CREATE TABLE IF NOT EXISTS saas_attendance (
   stage_id text NOT NULL REFERENCES saas_lessons(stage_id),
   org_id text NOT NULL REFERENCES saas_orgs(id),
@@ -172,6 +407,31 @@ CREATE TABLE IF NOT EXISTS saas_quiz_submissions (
   submitted_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (stage_id, user_id, scene_id, attempt_id)
 );
+
+-- U03: results belong to a teaching offering, not only to the reusable
+-- resource stage, so one course taught in two classes keeps grades separate.
+-- The empty default keeps rows from an unlinked legacy stage valid.
+ALTER TABLE saas_attendance ADD COLUMN IF NOT EXISTS offering_id text NOT NULL DEFAULT '';
+ALTER TABLE saas_attendance ADD COLUMN IF NOT EXISTS is_preview boolean NOT NULL DEFAULT false;
+-- U16-b: three-way grading. is_preview could only tell a teacher preview from
+-- real data while test seats need a third class, so neither can leak into
+-- formal statistics. The two columns stay in lockstep through a CHECK
+-- constraint that ensureResultDataOrigin adds after backfilling older rows.
+-- NOTE: the schema text is split on semicolons, so do not write one in a
+-- comment above.
+ALTER TABLE saas_attendance ADD COLUMN IF NOT EXISTS data_origin text NOT NULL DEFAULT 'formal';
+ALTER TABLE saas_memberships ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false;
+ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS offering_id text NOT NULL DEFAULT '';
+ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS is_preview boolean NOT NULL DEFAULT false;
+ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS data_origin text NOT NULL DEFAULT 'formal';
+UPDATE saas_attendance a
+SET offering_id = l.offering_id
+FROM saas_lessons l
+WHERE l.stage_id = a.stage_id AND l.org_id = a.org_id AND a.offering_id = '';
+UPDATE saas_quiz_submissions q
+SET offering_id = l.offering_id
+FROM saas_lessons l
+WHERE l.stage_id = q.stage_id AND l.org_id = q.org_id AND q.offering_id = '';
 CREATE TABLE IF NOT EXISTS saas_payment_orders (
   id text PRIMARY KEY,
   org_id text NOT NULL REFERENCES saas_orgs(id),
@@ -187,4 +447,21 @@ CREATE TABLE IF NOT EXISTS saas_payment_orders (
   paid_at timestamptz,
   UNIQUE (org_id, request_id)
 );
+`;
+
+/**
+ * U06-d: widen the edge-kind CHECK to include `covers`. Written as its own
+ * export because SAAS_SCHEMA_SQL is split on semicolons before execution,
+ * which would shred a DO block.
+ */
+export const KNOWLEDGE_EDGE_KIND_MIGRATION = `
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'saas_knowledge_edges_kind_chk'
+  ) THEN
+    ALTER TABLE saas_knowledge_edges DROP CONSTRAINT IF EXISTS saas_knowledge_edges_kind_check;
+    ALTER TABLE saas_knowledge_edges ADD CONSTRAINT saas_knowledge_edges_kind_chk
+      CHECK (kind IN ('prerequisite', 'contains', 'related', 'covers'));
+  END IF;
+END $$;
 `;

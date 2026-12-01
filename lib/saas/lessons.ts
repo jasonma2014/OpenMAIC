@@ -31,6 +31,10 @@ export async function prepareLesson(
     title: unknown;
     grade?: unknown;
     subject?: unknown;
+    /** U03: place the resource under an existing course/chapter/offering. */
+    courseId?: unknown;
+    chapterId?: unknown;
+    offeringId?: unknown;
   },
 ) {
   if (typeof input.classGroupId !== 'string' || !input.classGroupId)
@@ -47,11 +51,85 @@ export async function prepareLesson(
     title: input.title.trim(),
     grade,
     subject,
+    courseId: null as string | null,
+    chapterId: null as string | null,
+    offeringId: null as string | null,
   };
-  await db.query(
-    `INSERT INTO saas_lessons (stage_id, org_id, class_group_id, title, created_by, grade, subject) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [lesson.stageId, lesson.orgId, lesson.classGroupId, lesson.title, input.userId, grade, subject],
-  );
+
+  const courseId = typeof input.courseId === 'string' ? input.courseId : null;
+  if (courseId) {
+    const course = await db.query<{ id: string }>(
+      `SELECT c.id FROM saas_courses c
+         JOIN saas_memberships m ON m.org_id = c.org_id AND m.user_id = $2
+         LEFT JOIN saas_course_team t ON t.course_id = c.id AND t.user_id = $2
+        WHERE c.id = $1 AND c.org_id = $3 AND m.role IN ('org_admin', 'teacher')
+          AND (m.role = 'org_admin' OR t.role IN ('owner', 'teacher'))`,
+      [courseId, input.userId, input.orgId],
+    );
+    if (!course.rows[0]) throw new SchoolError('forbidden');
+    lesson.courseId = courseId;
+
+    const chapterId = typeof input.chapterId === 'string' ? input.chapterId : null;
+    if (chapterId) {
+      const chapter = await db.query(
+        'SELECT 1 FROM saas_course_chapters WHERE id = $1 AND course_id = $2',
+        [chapterId, courseId],
+      );
+      if (!chapter.rows.length) throw new SchoolError('not-found');
+      lesson.chapterId = chapterId;
+    } else {
+      const first = await db.query<{ id: string }>(
+        'SELECT id FROM saas_course_chapters WHERE course_id = $1 ORDER BY order_index LIMIT 1',
+        [courseId],
+      );
+      if (!first.rows[0]) throw new SchoolError('not-found');
+      lesson.chapterId = first.rows[0].id;
+    }
+
+    const offeringId = typeof input.offeringId === 'string' ? input.offeringId : null;
+    if (offeringId) {
+      const offering = await db.query(
+        'SELECT 1 FROM saas_offerings WHERE id = $1 AND course_id = $2 AND class_group_id = $3 AND org_id = $4',
+        [offeringId, courseId, group.id, input.orgId],
+      );
+      if (!offering.rows.length) throw new SchoolError('not-found');
+      lesson.offeringId = offeringId;
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    if (!lesson.courseId) {
+      const { createLegacyCourseStructure } = await import('./courses');
+      const structure = await createLegacyCourseStructure(tx, {
+        orgId: lesson.orgId,
+        userId: input.userId,
+        classGroupId: lesson.classGroupId,
+        title: lesson.title,
+        grade,
+        subject,
+      });
+      lesson.courseId = structure.courseId;
+      lesson.chapterId = structure.chapterId;
+      lesson.offeringId = structure.offeringId;
+    }
+    await tx.query(
+      `INSERT INTO saas_lessons
+         (stage_id, org_id, class_group_id, title, created_by, grade, subject, course_id, chapter_id, offering_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        lesson.stageId,
+        lesson.orgId,
+        lesson.classGroupId,
+        lesson.title,
+        input.userId,
+        grade,
+        subject,
+        lesson.courseId,
+        lesson.chapterId,
+        lesson.offeringId,
+      ],
+    );
+  });
   return lesson;
 }
 
@@ -63,15 +141,44 @@ export async function lessonDocumentAccess(
   meta: { ownerId: string; isPublic: boolean } | null,
 ): Promise<DocumentAccess> {
   if (meta && meta.ownerId !== actor.orgId) return 'forbid';
-  if (action.kind === 'read')
-    return actor.role === 'student' && !meta?.isPublic ? 'forbid' : 'allow';
+  if (action.kind === 'read') {
+    if (actor.role !== 'student') return 'allow';
+    if (!meta?.isPublic) return 'forbid';
+    // U03: a course with active enrollments is managed; a student must be
+    // enrolled in one of its offerings. Legacy courses with no enrollments
+    // keep the old organization-public behavior.
+    const scope = await db.query<{ managed: boolean; enrolled: boolean }>(
+      `SELECT
+         EXISTS (SELECT 1 FROM saas_enrollments e JOIN saas_offerings o ON o.id = e.offering_id
+                  WHERE o.course_id = l.course_id AND e.status = 'active') AS managed,
+         EXISTS (SELECT 1 FROM saas_enrollments e JOIN saas_offerings o ON o.id = e.offering_id
+                  WHERE o.course_id = l.course_id AND e.student_id = $2 AND e.status = 'active') AS enrolled
+       FROM saas_lessons l WHERE l.stage_id = $1 AND l.org_id = $3`,
+      [action.stageId, actor.userId, actor.orgId],
+    );
+    if (!scope.rows[0]) return 'forbid';
+    if (scope.rows[0].managed && !scope.rows[0].enrolled) return 'forbid';
+    return 'allow';
+  }
   if (action.kind === 'list' || action.kind === 'unknown' || actor.role === 'student')
     return 'forbid';
-  const result = await db.query<{ class_group_id: string }>(
-    'SELECT class_group_id FROM saas_lessons WHERE stage_id = $1 AND org_id = $2',
+  const result = await db.query<{ class_group_id: string; course_id: string | null }>(
+    'SELECT class_group_id, course_id FROM saas_lessons WHERE stage_id = $1 AND org_id = $2',
     [action.stageId, actor.orgId],
   );
   if (!result.rows[0]) return 'forbid';
+  if (result.rows[0].course_id) {
+    const team = await db.query<{ member_role: string; team_role: string | null }>(
+      `SELECT m.role AS member_role, t.role AS team_role
+         FROM saas_memberships m LEFT JOIN saas_course_team t ON t.course_id = $3 AND t.user_id = $2
+        WHERE m.org_id = $1 AND m.user_id = $2 AND m.role IN ('org_admin', 'teacher')`,
+      [actor.orgId, actor.userId, result.rows[0].course_id],
+    );
+    const row = team.rows[0];
+    if (row?.member_role === 'org_admin' || row?.team_role === 'owner' || row?.team_role === 'teacher')
+      return 'allow';
+    return 'forbid';
+  }
   try {
     await manageableClass(db, actor.userId, actor.orgId, result.rows[0].class_group_id);
     return 'allow';

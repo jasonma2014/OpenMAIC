@@ -131,7 +131,7 @@ export function WorkspaceHome({
                   <img src={brand.markSrc} alt={brand.productName} className="size-11 md:size-14" />
                   <span
                     className="text-xl font-semibold tracking-tight md:text-2xl"
-                    style={{ color: brand.themeColor }}
+                    style={{ color: 'var(--brand-ink)' }}
                   >
                     {brand.productName}
                   </span>

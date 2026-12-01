@@ -34,6 +34,16 @@ export interface StageMetaView {
  * `'unavailable'` is the ABSENCE of an answer (a 5xx, a network error, a
  * timeout).
  */
+/** The route's positive absence: `{ error: 'not_found' }`, not a bare 404. */
+async function saysCourseMissing(response: Response): Promise<boolean> {
+  const body = await response.text();
+  try {
+    return (JSON.parse(body) as { error?: unknown }).error === 'not_found';
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchStageMeta(
   stageId: string,
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
@@ -44,7 +54,12 @@ export async function fetchStageMeta(
       cache: 'no-store',
     });
     if (!response.ok) {
-      if (response.status === 404) return { outcome: 'absent' };
+      // A 404 is only an ANSWER when the endpoint said the course is missing.
+      // Without server persistence the route 404s too (plain text), and reading
+      // that as "this course does not exist" is the lie this branch prevents.
+      if (response.status === 404 && (await saysCourseMissing(response))) {
+        return { outcome: 'absent' };
+      }
       console.warn(`Stage meta fetch failed for ${stageId}: HTTP ${response.status}`);
       return { outcome: 'unavailable' };
     }

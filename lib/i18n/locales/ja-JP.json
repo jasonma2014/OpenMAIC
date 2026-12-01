@@ -718,6 +718,7 @@
     "needsReview": "復習が必要です",
     "correct": "正解",
     "incorrect": "不正解",
+    "pending": "確認待ち",
     "answering": "回答中",
     "submitAnswers": "回答を提出",
     "aiGrading": "AIが採点中...",
@@ -1026,6 +1027,8 @@
     "deleteFolderAndCourses_other": "フォルダと {{count}} 件のコースを削除",
     "notFound": "コースが見つかりません",
     "notFoundDesc": "このコースは存在しないか、すでに削除されています。",
+    "localOnly": "このコースは作成したブラウザにだけあります",
+    "localOnlyDesc": "ローカルコースは作成したブラウザでのみ開けます。表示されないことは削除を意味しません。",
     "loadUnavailable": "コースを読み込めませんでした",
     "loadUnavailableDesc": "コースを取得できませんでした。アクセス権を確認するか、もう一度お試しください。",
     "backToHome": "ホームに戻る"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "ファイルが大きすぎます。50MB以下のファイルを選択してください",
     "courseMaterialCountLimit": "教材ファイルは最大5件までアップロードできます",
     "courseMaterialTotalSizeLimit": "教材の合計サイズは150MB未満にしてください",
-    "unsupportedCourseMaterial": "現在の解析器はこの形式に対応していません。解析器を切り替えるか、別のファイルを選択してください。"
+    "unsupportedCourseMaterial": "現在の解析器はこの形式に対応していません。解析器を切り替えるか、別のファイルを選択してください。",
+    "grade": "学年（例：小学3年）",
+    "textbook": "教科書",
+    "periods": "時限数",
+    "baseline": "生徒の前提知識",
+    "objectives": "授業目標",
+    "lessonBriefRequired": "学年と授業目標を入力してください"
   },
   "generation": {
     "pdfLoadFailed": "PDFファイルの読み込みに失敗しました。もう一度お試しください",
@@ -1886,7 +1895,7 @@
       "download": "ダウンロード",
       "detailFailed": "スキル詳細を読み込めませんでした",
       "contentLabel": "内容",
-      "builtinDetailNote": "このスキルは 明课 に同梱されています。他のエージェントワークスペースにインポートするにはダウンロードしてください。",
+      "builtinDetailNote": "このスキルは 知序 に同梱されています。他のエージェントワークスペースにインポートするにはダウンロードしてください。",
       "upload": "アップロード",
       "uploading": "アップロード中…",
       "uploadFailed": "スキルをアップロードできませんでした。ファイルを確認して再試行してください。",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "教員プレビュー · 公式の結果には含まれません"
   }
 }

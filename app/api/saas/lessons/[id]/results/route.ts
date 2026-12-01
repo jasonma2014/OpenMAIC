@@ -33,6 +33,7 @@ const bodySchema = z.discriminatedUnion('action', [
     attemptId: identifier,
     questionId: identifier,
     correct: z.boolean(),
+    offeringId: identifier.optional(),
   }),
 ]);
 
@@ -41,7 +42,8 @@ export async function GET(req: NextRequest, { params }: Params) {
     const actor = await saasPrincipalFromHeaders(req.headers);
     if (!actor) return apiError('UNAUTHENTICATED', 401, '请先登录');
     const { id } = await params;
-    const report = await lessonResults(await openSaasDb(), actor, id);
+    const offeringId = req.nextUrl.searchParams.get('offeringId') ?? undefined;
+    const report = await lessonResults(await openSaasDb(), actor, id, offeringId);
     const document = await (await getOwnerScopedDocumentStore(actor.orgId)).loadDocument(id);
     const totalQuestions =
       document?.scenes.reduce(

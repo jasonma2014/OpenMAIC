@@ -3,7 +3,7 @@ import type { QuizQuestion } from '@/lib/types/stage';
 export interface QuestionResult {
   questionId: string;
   correct: boolean | null;
-  status: 'correct' | 'incorrect';
+  status: 'correct' | 'incorrect' | 'pending';
   earned: number;
   aiComment?: string;
 }

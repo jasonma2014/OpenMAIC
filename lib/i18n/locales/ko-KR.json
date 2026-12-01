@@ -718,6 +718,7 @@
     "needsReview": "복습이 필요해요",
     "correct": "정답",
     "incorrect": "오답",
+    "pending": "검토 대기",
     "answering": "진행 중",
     "submitAnswers": "답변 제출",
     "aiGrading": "AI가 채점 중...",
@@ -1026,6 +1027,8 @@
     "deleteFolderAndCourses_other": "폴더와 강의 {{count}}개 삭제",
     "notFound": "강의를 찾을 수 없습니다",
     "notFoundDesc": "해당 강의가 존재하지 않거나 이미 삭제되었습니다.",
+    "localOnly": "이 강의는 만든 브라우저에만 있습니다",
+    "localOnlyDesc": "로컬 강의는 만든 브라우저에서만 열 수 있습니다. 보이지 않는다고 삭제된 것은 아닙니다.",
     "loadUnavailable": "강의를 불러오지 못했습니다",
     "loadUnavailableDesc": "강의를 가져올 수 없습니다. 접근 권한을 확인하거나 다시 시도해 주세요.",
     "backToHome": "홈으로 돌아가기"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "파일이 너무 큽니다. 50MB 미만의 파일을 선택해주세요",
     "courseMaterialCountLimit": "강의 자료 파일은 최대 5개까지 업로드할 수 있습니다",
     "courseMaterialTotalSizeLimit": "강의 자료 전체 크기는 150MB 미만이어야 합니다",
-    "unsupportedCourseMaterial": "현재 파서가 이 형식을 지원하지 않습니다. 파서를 변경하거나 다른 파일을 선택하세요."
+    "unsupportedCourseMaterial": "현재 파서가 이 형식을 지원하지 않습니다. 파서를 변경하거나 다른 파일을 선택하세요.",
+    "grade": "학년, 예: 3학년",
+    "textbook": "교재",
+    "periods": "차시",
+    "baseline": "학생의 사전 지식",
+    "objectives": "수업 목표",
+    "lessonBriefRequired": "학년과 수업 목표를 입력하세요"
   },
   "generation": {
     "pdfLoadFailed": "PDF 파일 불러오기에 실패했습니다. 다시 시도해주세요",
@@ -1886,7 +1895,7 @@
       "download": "다운로드",
       "detailFailed": "스킬 상세를 불러오지 못했습니다",
       "contentLabel": "내용",
-      "builtinDetailNote": "이 스킬은 明课에 포함되어 있습니다. 다른 에이전트 작업공간으로 가져오려면 다운로드하세요.",
+      "builtinDetailNote": "이 스킬은 知序에 포함되어 있습니다. 다른 에이전트 작업공간으로 가져오려면 다운로드하세요.",
       "upload": "업로드",
       "uploading": "업로드 중…",
       "uploadFailed": "스킬을 업로드하지 못했습니다. 파일을 확인하고 다시 시도하세요.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "교사 미리보기 · 공식 결과에 포함되지 않음"
   }
 }

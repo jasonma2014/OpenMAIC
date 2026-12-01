@@ -4,6 +4,7 @@ import type { SaasRole } from '@/lib/saas/roles';
 import type { PersonKind } from '@/lib/saas/school';
 import { latestLessonBrief } from '@/lib/saas/lesson-brief';
 import type { LessonBrief } from '@/lib/saas/lesson-craft';
+import { listStudentCourses, type StudentCourse } from '@/lib/saas/courses';
 
 export interface DeskOrg {
   orgId: string;
@@ -21,6 +22,10 @@ export interface DeskAccount {
   role: SaasRole | null;
   balanceMilliYuan: number;
   joinCode: string | null;
+  /** U16-c: only true for a student membership an administrator marked as a test seat. */
+  isTest: boolean;
+  /** U16-c: the courses this student may open. Empty for teachers. */
+  courses: StudentCourse[];
   lessonBrief?: LessonBrief;
   orgs: DeskOrg[];
   pending: Array<{ id: string; orgName: string; role: PersonKind }>;
@@ -85,8 +90,8 @@ export async function loadDesk(db: SaasDb, token: string): Promise<DeskAccount |
   const session = sessions.rows[0];
   if (!session?.email || !session.display_name || !session.kind) return null;
 
-  const orgRows = await db.query<DeskOrg & { join_code: string | null }>(
-    `SELECT o.id AS "orgId", o.name AS "orgName", m.role, o.join_code
+  const orgRows = await db.query<DeskOrg & { join_code: string | null; is_test: boolean }>(
+    `SELECT o.id AS "orgId", o.name AS "orgName", m.role, o.join_code, m.is_test
        FROM saas_memberships m
        JOIN saas_orgs o ON o.id = m.org_id
       WHERE m.user_id = $1
@@ -130,6 +135,9 @@ export async function loadDesk(db: SaasDb, token: string): Promise<DeskAccount |
     role: current?.role ?? null,
     balanceMilliYuan: Number.isSafeInteger(balance) ? balance : 0,
     joinCode: current?.role === 'org_admin' ? (current.join_code ?? null) : null,
+    // U16-b/U16-c: a test seat must be visible to its own student.
+    isTest: current?.is_test === true,
+    courses: [],
     ...(savedBrief ? { lessonBrief: savedBrief } : {}),
     orgs: orgRows.rows.map((org) => ({
       orgId: org.orgId,
@@ -147,7 +155,14 @@ export async function loadDesk(db: SaasDb, token: string): Promise<DeskAccount |
     generations: [],
   };
 
-  if (!current || current.role === 'student') return desk;
+  if (!current || current.role === 'student') {
+    // U16-c: a student sees the courses they are enrolled in; the shape stays
+    // empty for teacher accounts so it cannot be mistaken for a teacher list.
+    if (current?.role === 'student') {
+      desk.courses = await listStudentCourses(db, current.orgId, session.user_id);
+    }
+    return desk;
+  }
 
   const jobs = await db.query<{ stageId: string; title: string; status: string }>(
     `SELECT l.stage_id AS "stageId", l.title, j.status FROM saas_lessons l

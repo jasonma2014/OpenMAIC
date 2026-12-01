@@ -147,6 +147,7 @@ export const LLM_STAGES = [
   'pbl-v2-runtime:simulator',
   'chat-adapter',
   'generate-classroom',
+  'knowledge-extract',
   'web-search-query-rewrite',
   'maic-agent',
   'maic-agent-driver',

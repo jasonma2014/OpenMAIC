@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, GraduationCap, Users, Wallet, Settings2, School } from 'lucide-react';
+import { BookOpen, GraduationCap, Network, Users, Wallet, Settings2, School } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
+import { isUniversityModePublic } from '@/lib/config/feature-flags';
 import { SchoolLibrary } from './school-library';
+import { RosterImport } from './roster-import';
+import { AuditTrail } from './audit-trail';
+import { CourseKnowledge } from './course-knowledge';
 import { SchoolWallet } from './school-wallet';
 
 interface DeskState {
@@ -25,9 +29,17 @@ interface DeskState {
   members: Array<{ userId: string; name: string; email: string; role: string }>;
   requests: Array<{ id: string; name: string; email: string; role: string; createdAt: number }>;
   generations: Array<{ stageId: string; title: string; status: string }>;
+  isTest: boolean;
+  courses: Array<{
+    courseId: string;
+    courseTitle: string;
+    offeringId: string;
+    className: string;
+    lessons: Array<{ stageId: string; title: string; order: number }>;
+  }>;
 }
 
-export type SchoolView = 'home' | 'classes' | 'members' | 'wallet' | 'settings';
+export type SchoolView = 'home' | 'classes' | 'members' | 'wallet' | 'settings' | 'knowledge';
 
 export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
   const { t } = useI18n();
@@ -124,6 +136,13 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
       visible: !!desk.orgId && desk.role !== 'student' && !!desk.role,
     },
     {
+      id: 'knowledge',
+      href: '/school/knowledge',
+      label: '知识点图谱',
+      icon: Network,
+      visible: !!desk.orgId && desk.role !== 'student' && !!desk.role,
+    },
+    {
       id: 'members',
       href: '/school/members',
       label: '成员管理',
@@ -197,7 +216,9 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                       ? '处理入校申请，管理本校老师和学生。'
                       : view === 'wallet'
                         ? '查看学校余额、充值与收支记录。'
-                        : '管理学校身份，创建或申请加入其他学校。'}
+                        : view === 'knowledge'
+                          ? '按课程维护知识点与它们之间的关系；先以草稿加入，审查后才计入正式图谱。'
+                          : '管理学校身份，创建或申请加入其他学校。'}
                 </p>
               </div>
             )}
@@ -290,6 +311,52 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
               </>
             )}
             {view === 'home' && desk.role === 'student' && desk.orgId ? (
+              <section className="space-y-3">
+                {desk.isTest ? (
+                  <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                    测试账号 · 你的到课与作答不计入正式统计。
+                  </p>
+                ) : null}
+                <h2 className="text-sm font-medium">我的课程</h2>
+                <p className="text-xs text-muted-foreground">
+                  <Link href="/privacy" className="underline">
+                    学习数据说明
+                  </Link>
+                </p>
+                {desk.courses.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    还没有已开放的课程。任课教师发布后会出现在这里。
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {desk.courses.map((course) => (
+                      <li key={course.offeringId} className="rounded-xl border p-4">
+                        <p className="font-medium">{course.courseTitle}</p>
+                        <p className="text-xs text-muted-foreground">{course.className}</p>
+                        {course.lessons.length === 0 ? (
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            教师尚未发布可按课时学习的内容。
+                          </p>
+                        ) : (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {course.lessons.map((lesson) => (
+                              <Link
+                                key={lesson.stageId}
+                                href={`/classroom/${lesson.stageId}`}
+                                className="rounded-lg border px-3 py-1 text-sm"
+                              >
+                                {lesson.order}. {lesson.title}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : null}
+            {view === 'home' && desk.role === 'student' && desk.orgId && !isUniversityModePublic() ? (
               <form
                 className="grid max-w-xl gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-[1fr_auto]"
                 onSubmit={(event) => {
@@ -347,8 +414,11 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                 {view === 'wallet' && desk.orgId ? (
                   <SchoolWallet key={desk.orgId} orgId={desk.orgId} />
                 ) : null}
+                {view === 'knowledge' && desk.orgId ? <CourseKnowledge /> : null}
                 {view === 'members' && (
                   <>
+                    <RosterImport onImported={() => void reload()} />
+                    <AuditTrail />
                     <h2 className="font-semibold">入校申请</h2>
                     {!desk.requests.length && (
                       <p className="rounded-xl bg-muted/40 p-4 text-muted-foreground">

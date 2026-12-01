@@ -59,6 +59,7 @@ export interface CoursePass {
   classGroupId: string;
   stageId: string;
   title: string;
+  offeringId?: string | null;
 }
 
 export interface SchoolRepository {
@@ -251,6 +252,7 @@ export async function issueCourseCode(input: {
   classGroupId: string;
   stageId: string;
   title: unknown;
+  offeringId?: string | null;
   schools: SchoolRepository;
   createCode?: () => string;
 }): Promise<CoursePass> {
@@ -266,6 +268,7 @@ export async function issueCourseCode(input: {
     classGroupId: group.id,
     stageId: input.stageId,
     title: assertPersonName(input.title),
+    offeringId: input.offeringId ?? null,
   };
   await input.schools.insertCourse(course);
   return course;

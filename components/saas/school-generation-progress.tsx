@@ -18,6 +18,8 @@ const steps: Record<string, string> = {
   generating_media: '正在制作配图和视频',
   generating_tts: '正在制作旁白',
   persisting: '正在保存课程',
+  retrying: '上一次生成中断，正在自动重试',
+  failed: '生成未完成',
   completed: '课程已完成，可以试听和修改',
 };
 
@@ -127,6 +129,11 @@ export function SchoolGenerationProgress({
             <p role="status">
               {job.mediaFailed ? `${job.mediaFailed} 项配图或视频未生成。` : ''}
               {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}请试听检查后再发布。
+            </p>
+          ) : null}
+          {job.attempts > 1 && job.status !== 'succeeded' ? (
+            <p className="text-muted-foreground">
+              第 {job.attempts} / {job.maxAttempts} 次尝试
             </p>
           ) : null}
           {job.error ? (

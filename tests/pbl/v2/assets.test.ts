@@ -14,8 +14,8 @@ describe('PBL v2 static assets', () => {
   });
 
   test('ships the product mark used in the workspace header', () => {
-    const mark = readFileSync('public/mingke-mark.svg', 'utf8');
+    const mark = readFileSync('public/zhixu-mark.svg', 'utf8');
     expect(mark).toContain('viewBox="0 0 64 64"');
-    expect(mark).toContain('#722ED1');
+    expect(mark).toContain('#283B73');
   });
 });

@@ -5,6 +5,9 @@ import { schoolRepository } from '@/lib/saas/school-store';
 import { registerEmailAccount, createSchool, createClassGroup } from '@/lib/saas/school';
 import { prepareLesson } from '@/lib/saas/lessons';
 import {
+  claimSchoolGenerationJob,
+  nextQueuedSchoolGenerationJob,
+  reclaimExpiredSchoolGenerationJobs,
   startSchoolGeneration,
   readSchoolGeneration,
   runSchoolGeneration,
@@ -119,4 +122,117 @@ it('lists the saved generation on the teacher school desk so it can be reopened'
   expect(desk?.generations).toEqual([
     expect.objectContaining({ stageId, title: '认识数字', status: 'succeeded' }),
   ]);
+});
+
+async function startJobFor(title: string): Promise<string> {
+  const token = await startAccountSession(db, actor.userId, actor.orgId);
+  const desk = await loadDesk(db, token);
+  const classGroupId = desk!.classes[0].id;
+  const lesson = await prepareLesson(db, { ...actor, classGroupId, title });
+  await startSchoolGeneration(db, actor, lesson.stageId, ready);
+  return lesson.stageId;
+}
+
+async function waitUntil(check: () => boolean, timeoutMs = 3000): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for the executor');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+it('refuses to hand a job to a second executor while the lease is live', async () => {
+  const lessonId = await startJobFor('独占中的课');
+  expect((await claimSchoolGenerationJob(db, lessonId))?.attempt).toBe(1);
+  expect(await claimSchoolGenerationJob(db, lessonId)).toBeNull();
+});
+
+it('reclaims a lease left behind by a crashed executor', async () => {
+  const lessonId = await startJobFor('崩溃后回收的课');
+  expect((await claimSchoolGenerationJob(db, lessonId))?.attempt).toBe(1);
+  await db.query(
+    "UPDATE saas_generation_jobs SET lease_expires_at = now() - interval '1 second' WHERE stage_id = $1",
+    [lessonId],
+  );
+  expect(await reclaimExpiredSchoolGenerationJobs(db)).toBeGreaterThanOrEqual(1);
+  expect(await readSchoolGeneration(db, actor, lessonId)).toMatchObject({
+    status: 'queued',
+    step: 'retrying',
+    attempts: 1,
+  });
+  expect((await claimSchoolGenerationJob(db, lessonId))?.attempt).toBe(2);
+});
+
+it('drops the result of a lease that a second executor took over', async () => {
+  const lessonId = await startJobFor('被接管的课');
+  let firstProducing = false;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = runSchoolGeneration(db, lessonId, async (_input, progress) => {
+    firstProducing = true;
+    await progress({ step: 'generating_scenes', progress: 40, scenesGenerated: 1 });
+    await gate;
+  });
+  await waitUntil(() => firstProducing);
+  await db.query(
+    "UPDATE saas_generation_jobs SET lease_expires_at = now() - interval '1 second' WHERE stage_id = $1",
+    [lessonId],
+  );
+  let secondRan = false;
+  await runSchoolGeneration(db, lessonId, async () => {
+    secondRan = true;
+  });
+  expect(secondRan).toBe(true);
+  release();
+  await first;
+  expect(await readSchoolGeneration(db, actor, lessonId)).toMatchObject({
+    status: 'succeeded',
+    attempts: 2,
+    step: 'completed',
+  });
+});
+
+it('requeues an interrupted attempt and fails explicitly when retries run out', async () => {
+  const lessonId = await startJobFor('会失败的课');
+  process.env.SAAS_GENERATION_MAX_ATTEMPTS = '2';
+  try {
+    await runSchoolGeneration(db, lessonId, async () => {
+      throw new Error('provider down');
+    });
+    const retried = await readSchoolGeneration(db, actor, lessonId);
+    expect(retried).toMatchObject({ status: 'queued', step: 'retrying', attempts: 1 });
+    expect(retried?.error).toBeUndefined();
+    await runSchoolGeneration(db, lessonId, async () => {
+      throw new Error('provider down');
+    });
+    const failed = await readSchoolGeneration(db, actor, lessonId);
+    expect(failed).toMatchObject({ status: 'failed', step: 'failed', attempts: 2 });
+    expect(failed?.error).toContain('已尝试 2 次');
+    let ranAgain = false;
+    await runSchoolGeneration(db, lessonId, async () => {
+      ranAgain = true;
+    });
+    expect(ranAgain).toBe(false);
+  } finally {
+    delete process.env.SAAS_GENERATION_MAX_ATTEMPTS;
+  }
+});
+
+it('never hands out or blocks on a queued job that already spent its retries', async () => {
+  const lessonId = await startJobFor('重试已用尽的课');
+  process.env.SAAS_GENERATION_MAX_ATTEMPTS = '1';
+  try {
+    await db.query('UPDATE saas_generation_jobs SET attempts = 1 WHERE stage_id = $1', [lessonId]);
+    expect((await nextQueuedSchoolGenerationJob(db))?.stageId).not.toBe(lessonId);
+    expect(await claimSchoolGenerationJob(db, lessonId)).toBeNull();
+    await reclaimExpiredSchoolGenerationJobs(db);
+    expect(await readSchoolGeneration(db, actor, lessonId)).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+    });
+  } finally {
+    delete process.env.SAAS_GENERATION_MAX_ATTEMPTS;
+  }
 });

@@ -34,7 +34,8 @@ import '@fontsource-variable/inter';
 
 export const metadata: Metadata = {
   title: DEFAULT_BRAND.productName,
-  description: '给中小学机构生成可以上课的互动课。',
+  description:
+    '知序是面向高校教师与课程团队的 AI 课程建设平台，帮助教师把教学资料做成可编辑的课件、讲解与互动练习。',
 };
 
 export default async function RootLayout({

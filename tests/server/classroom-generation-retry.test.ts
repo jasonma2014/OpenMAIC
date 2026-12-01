@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { ClassroomAlreadyExistsError } from '@/lib/server/classroom-storage';
 import type { GenerateClassroomInput } from '@/lib/server/classroom-generation';
 
@@ -194,6 +197,42 @@ describe('classroom scene generation retries', () => {
     expect(result.id).toBe('school-lesson-1');
     expect(result.stage.id).toBe('school-lesson-1');
     expect(result.scenes.every((scene) => scene.stageId === 'school-lesson-1')).toBe(true);
+  });
+
+  it('isolates school attempts from a classroom reservation left behind by an older process', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'school-generation-reservations-'));
+    const stageId = 'school-lesson-1';
+    const { writeJsonFileExclusive } = await vi.importActual<
+      typeof import('@/lib/server/classroom-storage')
+    >('@/lib/server/classroom-storage');
+    const reserve = (id: string) =>
+      writeJsonFileExclusive(path.join(root, `${id}.json`), { id, reserved: true });
+    try {
+      await reserve(stageId);
+      mocks.reserveClassroom.mockImplementation(reserve);
+      mocks.generateClassroomId.mockReturnValueOnce('attempt001').mockReturnValueOnce('attempt002');
+      mocks.generateSceneContent.mockResolvedValue(slideContent);
+      const { generateClassroom } = await import('@/lib/server/classroom-generation');
+      const input = { requirement: '认识数字', enableTTS: true };
+      const options = { baseUrl: 'http://localhost', stageId };
+      const first = await generateClassroom(input, options);
+      // Leave the first attempt's reservation in place, as it would be after a crash.
+      const next = await generateClassroom(input, options);
+      expect(first).toMatchObject({ id: stageId, mediaClassroomId: 'attempt001' });
+      expect(next).toMatchObject({ id: stageId, mediaClassroomId: 'attempt002' });
+      expect(next.scenes.map((scene) => scene.stageId)).toEqual([stageId]);
+      expect(mocks.generateTTSForClassroom.mock.calls.map((args) => args[1])).toEqual([
+        'attempt001',
+        'attempt002',
+      ]);
+      expect(mocks.persistClassroom).not.toHaveBeenCalled();
+      expect(JSON.parse(await readFile(path.join(root, `${stageId}.json`), 'utf8'))).toEqual({
+        id: stageId,
+        reserved: true,
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('forwards classroom thinking config to scene retry LLM calls', async () => {

@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { SaasRole } from '@/lib/saas/roles';
-import { SAAS_SCHEMA_SQL } from '@/lib/saas/schema';
+import { SAAS_SCHEMA_SQL, KNOWLEDGE_EDGE_KIND_MIGRATION } from '@/lib/saas/schema';
 
 import { SAAS_SESSION_MAX_AGE_SECONDS } from './cookie';
+import { ensureAuditSchema } from './audit';
 import { hashPassword, verifyPassword } from './password';
 
 export interface SaasQueryResult<T> {
@@ -75,13 +76,103 @@ export function newSessionToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+/**
+ * U03: results are scoped to a teaching offering. The primary key change must
+ * happen once, under a lock, because openSaasDb calls this on every request
+ * and concurrent DDL would race.
+ */
+async function ensureScopedResultKeys(db: SaasDb): Promise<void> {
+  const tables = [
+    { table: 'saas_attendance', columns: 'offering_id, stage_id, user_id' },
+    {
+      table: 'saas_quiz_submissions',
+      columns: 'offering_id, stage_id, user_id, scene_id, attempt_id',
+    },
+  ];
+  for (const item of tables) {
+    const primary = await db.query<{ conname: string; definition: string }>(
+      `SELECT c.conname, pg_get_constraintdef(c.oid) AS definition
+         FROM pg_constraint c
+        WHERE c.conrelid = $1::regclass AND c.contype = 'p'`,
+      [item.table],
+    );
+    if (primary.rows[0]?.definition.includes('offering_id')) continue;
+    if (primary.rows[0])
+      await db.query(`ALTER TABLE ${item.table} DROP CONSTRAINT "${primary.rows[0].conname}"`);
+    await db.query(`ALTER TABLE ${item.table} ADD PRIMARY KEY (${item.columns})`);
+  }
+}
+
 export async function ensureSaasSchema(db: SaasDb): Promise<void> {
   const statements = SAAS_SCHEMA_SQL.split(';')
     .map((statement) => statement.trim())
     .filter((statement) => statement.length > 0);
-  for (const statement of statements) {
-    await db.query(statement);
+  await db.transaction(async (tx) => {
+    // Serialize schema setup across processes; the primary-key migration is
+    // DDL and must not run concurrently.
+    await tx.query('SELECT pg_advisory_xact_lock(724290311)');
+    for (const statement of statements) {
+      await tx.query(statement);
+    }
+    await ensureScopedResultKeys(tx);
+    await ensureResultDataOrigin(tx);
+    await ensureEnrollmentSourceCheck(tx);
+    await ensureAuditSchema(tx);
+    await tx.query(KNOWLEDGE_EDGE_KIND_MIGRATION);
+  });
+}
+
+const RESULT_ORIGIN_TABLES = [
+  { table: 'saas_attendance', constraint: 'saas_attendance_data_origin_check' },
+  { table: 'saas_quiz_submissions', constraint: 'saas_quiz_submissions_data_origin_check' },
+] as const;
+
+/**
+ * U16-b: give every attendance and submission row a data origin.
+ *
+ * Rows written before `data_origin` existed default to `formal`, which would
+ * quietly promote teacher preview answers into formal statistics. The backfill
+ * therefore runs before the constraint that makes such a state impossible, and
+ * only touches rows where `is_preview` still disagrees with `data_origin`.
+ */
+export async function ensureResultDataOrigin(db: SaasDb): Promise<void> {
+  for (const { table, constraint } of RESULT_ORIGIN_TABLES) {
+    await db.query(
+      `UPDATE ${table}
+          SET data_origin = CASE WHEN is_preview THEN 'teacher_preview' ELSE 'formal' END
+        WHERE data_origin = 'formal' AND is_preview = true`,
+    );
+    const existing = await db.query<{ conname: string }>(
+      `SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND conname = $2`,
+      [table, constraint],
+    );
+    if (existing.rows[0]) continue;
+    await db.query(
+      `ALTER TABLE ${table} ADD CONSTRAINT ${constraint}
+         CHECK (data_origin IN ('formal', 'teacher_preview', 'test_student')
+                AND is_preview = (data_origin <> 'formal'))`,
+    );
   }
+}
+
+/**
+ * U16-d: where an enrollment came from is a closed set, not free text.
+ *
+ * The column is audit metadata today (no query filters on it yet), so a typo
+ * would stay invisible until someone reads it during reconciliation. The
+ * constraint makes the four known sources the only values a writer can store.
+ */
+export async function ensureEnrollmentSourceCheck(db: SaasDb): Promise<void> {
+  const constraint = 'saas_enrollments_source_check';
+  const existing = await db.query<{ conname: string }>(
+    `SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND conname = $2`,
+    ['saas_enrollments', constraint],
+  );
+  if (existing.rows[0]) return;
+  await db.query(
+    `ALTER TABLE saas_enrollments ADD CONSTRAINT ${constraint}
+       CHECK (enrollment_source IN ('manual', 'invite', 'csv', 'sis'))`,
+  );
 }
 
 export async function registerOrgAdmin(

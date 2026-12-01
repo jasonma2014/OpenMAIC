@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { debitOrgWallet, quoteUsageCost } from '@/lib/saas/billing';
-import { currentSaasOrgId, runWithSaasOrg } from '@/lib/saas/context';
+import { currentSaasOrgId, currentSaasStageId, runWithSaasJob, runWithSaasOrg } from '@/lib/saas/context';
 import { quoteLessonCost, quoteLessonRetail } from '@/lib/saas/quote';
 import type { SaasDb } from '@/lib/saas/accounts';
 import type { UsageRecord } from '@/lib/server/usage-storage';
@@ -48,6 +48,15 @@ describe('SaaS organization binding', () => {
     expect(seen).toBe('org-1');
     expect(currentSaasOrgId()).toBeUndefined();
   });
+
+  it('binds the lesson to the job so its usage rows stay traceable', async () => {
+    const seen = await runWithSaasJob('org-1', 'stage-9', async () => {
+      await Promise.resolve();
+      return { orgId: currentSaasOrgId(), stageId: currentSaasStageId() };
+    });
+    expect(seen).toEqual({ orgId: 'org-1', stageId: 'stage-9' });
+    expect(currentSaasStageId()).toBeUndefined();
+  });
 });
 
 describe('SaaS wallet debit', () => {
@@ -64,10 +73,26 @@ describe('SaaS wallet debit', () => {
     expect(state.balance).toBe(20);
     expect(await debitOrgWallet(db, 'org-1', { kind: 'llm', cost: 0, retail: 0 })).toBe('free');
   });
+
+  it('records which lesson a job-scoped debit belongs to', async () => {
+    const { db, state } = walletDb(100);
+    expect(
+      await debitOrgWallet(db, 'org-1', {
+        kind: 'llm',
+        cost: 40,
+        retail: 80,
+        stageId: 'stage-9',
+      }),
+    ).toBe('debited');
+    expect(state.ledgerRows).toEqual([['org-1', 'llm', 40, 80, 'stage-9']]);
+  });
 });
 
-function walletDb(start: number): { db: SaasDb; state: { balance: number; ledger: number } } {
-  const state = { balance: start, ledger: 0 };
+function walletDb(start: number): {
+  db: SaasDb;
+  state: { balance: number; ledger: number; ledgerRows: unknown[][] };
+} {
+  const state = { balance: start, ledger: 0, ledgerRows: [] as unknown[][] };
   const database: SaasDb = {
     query: async <T>(sql: string, params: readonly unknown[] = []) => {
       if (sql.includes('UPDATE saas_wallets')) {
@@ -78,6 +103,7 @@ function walletDb(start: number): { db: SaasDb; state: { balance: number; ledger
       }
       if (sql.startsWith('INSERT INTO saas_ledger')) {
         state.ledger += 1;
+        state.ledgerRows.push(params.slice(1));
         return { rows: [] as T[] };
       }
       throw new Error(sql);

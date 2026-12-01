@@ -156,3 +156,17 @@ export function isPptxImportEnabled(): boolean {
 export function isSaasEnabled(): boolean {
   return true;
 }
+
+/**
+ * University-first deployment. Closes the public student entry points while
+ * keeping the underlying accounts, enrollments and historical rows available
+ * for migration or a later teaching-run phase.
+ */
+export function isUniversityMode(): boolean {
+  return readBoolean(process.env.OPENMAIC_UNIVERSITY_MODE);
+}
+
+/** Build-time mirror for client-side registration affordances. */
+export function isUniversityModePublic(): boolean {
+  return readBoolean(process.env.NEXT_PUBLIC_UNIVERSITY_MODE);
+}

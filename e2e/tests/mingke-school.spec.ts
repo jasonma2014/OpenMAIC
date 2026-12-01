@@ -38,7 +38,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await page.getByPlaceholder('姓名', { exact: true }).fill('验收老师');
     await page.getByPlaceholder('邮箱', { exact: true }).fill(`${stamp}@school.test`);
     await page.getByPlaceholder('密码，至少 8 位').fill('classroom-pass');
-    await page.getByPlaceholder('学校名称', { exact: true }).fill('明课验收学校');
+    await page.getByPlaceholder('学校名称', { exact: true }).fill('知序验收学校');
     await page.getByRole('button', { name: '注册', exact: true }).click();
     await page.waitForURL('/');
     const account = await (await page.request.get('/api/saas/school')).json();
@@ -140,6 +140,13 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
             answer: ['A'],
             analysis: '平均分成两份取一份。',
           },
+          {
+            id: 'q2',
+            type: 'short_answer',
+            question: '为什么一半要用 1/2 表示？',
+            analysis: '把整体平均分成两份，取其中一份。',
+            points: 2,
+          },
         ],
       },
       actions: [{ id: 'speech-1', type: 'speech', text: '今天认识分数。' }],
@@ -197,9 +204,10 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await page.getByRole('button', { name: '保存这句讲解' }).click();
     await expect(page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible();
     await page
-      .getByRole('textbox', { name: '题干', exact: true })
+      .getByRole('textbox', { name: '题目', exact: true })
+      .first()
       .fill('把整体平分两份，其中一份怎样表示？');
-    await page.getByRole('button', { name: '保存这道练习' }).click();
+    await page.getByRole('button', { name: '保存这道练习' }).first().click();
     await expect
       .poll(
         async () =>
@@ -208,6 +216,8 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       )
       .toBe('把整体平分两份，其中一份怎样表示？');
     await page.getByRole('combobox', { name: '要修改的页面' }).selectOption(`${stamp}-slide`);
+    await expect(page.getByText('更换配图 1')).toBeVisible();
+    await page.waitForTimeout(300);
     await page.getByLabel('更换配图 1').setInputFiles({
       name: 'new.png',
       mimeType: 'image/png',
@@ -219,8 +229,11 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await expect
       .poll(
         async () =>
-          (await (await page.request.get(`/api/persistence/documents/${lesson.stageId}`)).json())
-            .scenes[1].content.canvas.elements[0].src,
+          (
+            await (
+              await page.request.get(`/api/persistence/documents/${lesson.stageId}?t=${Date.now()}`)
+            ).json()
+          ).scenes[1].content.canvas.elements[0].src,
       )
       .toMatch(/^ast_/);
     await page.getByRole('button', { name: '回到课堂试听' }).click();
@@ -255,7 +268,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await expect(studentPage.getByRole('button', { name: '添加测试额度' })).toHaveCount(0);
     await studentPage.getByPlaceholder('课程码', { exact: true }).fill(code);
     await studentPage.getByRole('button', { name: '进入课程', exact: true }).click();
-    await expect(studentPage.getByText('你将进入明课验收学校的「分数入门」')).toBeVisible();
+    await expect(studentPage.getByText('你将进入知序验收学校的「分数入门」')).toBeVisible();
     await studentPage.getByRole('button', { name: '确认进入' }).click();
     await expect(studentPage.getByRole('button', { name: '修改这节课' })).toHaveCount(0);
     await expect
@@ -267,6 +280,9 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       .toBe(1);
     await studentPage.getByRole('button', { name: '开始答题' }).click();
     await studentPage.getByRole('button', { name: /A.*1\/2/ }).click();
+    await studentPage
+      .getByPlaceholder('请在此输入你的回答...')
+      .fill('把整体平均分成两份，取其中一份。');
     await studentPage.getByRole('button', { name: '提交答案' }).click();
     await expect
       .poll(
@@ -275,10 +291,189 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
             .students[0].correct,
       )
       .toBe(1);
+    // U01: copying the analysis must not be auto-graded as correct, and the
+    // learner's review screen must show the pending state instead of "错误".
+    await expect(studentPage.getByText('待批阅').first()).toBeVisible();
+    await expect(
+      (await (await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)).json())
+        .students[0],
+    ).toMatchObject({ pendingReview: 1 });
+    // Bring the unreviewed written answer into view so the evidence screenshot
+    // shows the pending card rather than only the graded choice question.
+    await studentPage.getByText('为什么一半要用 1/2 表示？').scrollIntoViewIfNeeded();
+    await studentPage.getByText('待批阅').first().waitFor();
+    await studentPage.screenshot({
+      path: 'docs/evidence/u01-student-review-pending.png',
+      fullPage: true,
+    });
+    // U03: the teacher opens the same course through their own identity as a
+    // preview, answers the quiz, and sees the preview badge. The submission is
+    // stored with is_preview and never appears in formal student results.
+    await page.goto(`/classroom/${lesson.stageId}`);
+    await expect(page.getByText('教师预览 · 数据不计入正式统计')).toBeVisible();
+    await page.getByRole('button', { name: '开始答题' }).click();
+    await page.getByRole('button', { name: /A.*1\/2/ }).click();
+    await page.getByPlaceholder('请在此输入你的回答...').fill('教师预览作答');
+    await page.getByRole('button', { name: '提交答案' }).click();
+    await expect(page.getByText('待批阅').first()).toBeVisible();
+    // Let the review card's fade-in settle so the evidence screenshot is readable.
+    await page.waitForTimeout(2000);
+    await page.screenshot({
+      path: 'docs/evidence/u03-teacher-preview.png',
+      fullPage: true,
+    });
+    const previewReport = await (
+      await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)
+    ).json();
+    expect(previewReport.students).toHaveLength(1);
+    expect(previewReport.preview).toMatchObject({ attendance: 1, submissions: 1 });
+
+    // Teacher reviews the written answer through the classroom results dialog.
+    await page.getByRole('button', { name: '上课结果' }).click();
+    await expect(page.getByRole('dialog')).toContainText('上课结果');
+    await page.getByText(/已答 2\/2/).click();
+    await expect(page.getByRole('button', { name: '判为正确', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toContainText('待批 1');
+    await page.screenshot({
+      path: 'docs/evidence/u16e-results-no-email.png',
+      fullPage: true,
+    });
+    await page.screenshot({
+      path: 'docs/evidence/u01-teacher-results-pending.png',
+      fullPage: true,
+    });
+    await page.getByRole('button', { name: '判为正确', exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)).json())
+            .students[0].pendingReview,
+      )
+      .toBe(0);
+    await expect(page.getByRole('dialog')).toContainText('对 2 · 错 0 · 待批 0');
+    await page.screenshot({
+      path: 'docs/evidence/u01-teacher-results-reviewed.png',
+      fullPage: true,
+    });
+    await page.getByRole('button', { name: 'Close' }).click();
+    // U16-e: the administrator can account for who read or changed results.
+    await page.goto('/school/members');
+    await expect(page.getByRole('heading', { name: '操作记录' })).toBeVisible();
+    await expect(page.getByText('查看班级结果').first()).toBeVisible();
+    await page.getByRole('heading', { name: '操作记录' }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'docs/evidence/u16e-audit-list.png', fullPage: true });
+    // U06-b: a knowledge point starts as a draft and only counts once reviewed.
+    await page.goto('/school/knowledge');
+    await page.getByLabel('选择要编辑的课程').selectOption({ index: 1 });
+    await page.getByLabel('知识点名称').fill('分数的意义');
+    await page.getByLabel('资料来源').fill('教材 p.12');
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '分数的意义 名称' })).toBeVisible();
+    await expect(page.getByText('草稿').first()).toBeVisible();
+    await page.getByRole('button', { name: '通过审查' }).click();
+    await expect(page.getByText('已审查').first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06b-knowledge-ui.png', fullPage: true });
+    // U06-b step 3: pasted material becomes drafts, in the order it was given.
+    await page.getByText('从资料抽取知识点（AI）').click();
+    await page
+      .getByLabel('用于抽取知识点的资料')
+      .fill(
+        '分数的意义：把一个整体平均分\n分数单位：表示其中一份的数\n同分母分数加减法：分母不变分子相加减',
+      );
+    await page.getByRole('button', { name: '抽取' }).click();
+    await expect(page.getByText('新增 3 个知识点、2 条关系')).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: '分数单位：表示其中一份的数 名称' }),
+    ).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06b-knowledge-extract.png', fullPage: true });
+    // U06-a: a duplicate point merges into the keeper, and its relations go with it.
+    await page.getByLabel('知识点名称').fill('分数的意义与表示');
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '分数的意义与表示 名称' })).toBeVisible();
+    await page.getByText('合并重复知识点').click();
+    await page.getByLabel('要被合并的知识点').selectOption({ label: '分数的意义与表示' });
+    await page.getByLabel('保留的知识点').selectOption({ label: '分数的意义' });
+    await page.getByRole('button', { name: '合并', exact: true }).click();
+    await expect(page.getByText(/已合并：改接 \d+ 条关系/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: '分数的意义与表示 名称' })).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06a-knowledge-merge.png', fullPage: true });
+    // U06-c: every point can show its linked courseware, and an import's
+    // reported counts are the truth about what arrived.
+    await page.getByText('关联课件与资源').first().click();
+    await expect(page.getByText('没有关联的课件').first()).toBeVisible();
+    const schoolCourses = (
+      await (
+        await page.request.post('/api/saas/school', { data: { action: 'course-list' } })
+      ).json()
+    ).courses as { id: string; title: string }[];
+    const graphCourse = schoolCourses.find((course) => course.title === '分数入门');
+    expect(graphCourse).toBeDefined();
+    const graphImport = await (
+      await page.request.post('/api/saas/school', {
+        data: {
+          action: 'knowledge-import',
+          courseId: graphCourse!.id,
+          graph: {
+            points: [
+              { title: '通分', summary: '把异分母化成同分母再比较或加减', status: 'draft' },
+              { title: '约分', summary: '用公因数缩小分子与分母', status: 'draft' },
+            ],
+            edges: [{ from: '约分', to: '通分', kind: 'prerequisite' }],
+          },
+        },
+      })
+    ).json();
+    expect(graphImport.imported).toMatchObject({ pointsCreated: 2, edgesCreated: 1 });
+    await page.reload();
+    await page.getByLabel('选择要编辑的课程').selectOption({ index: 1 });
+    await expect(page.getByRole('textbox', { name: '通分 名称' })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06c-knowledge-resources.png', fullPage: true });
+    // U06-d: objectives and questions live in the same graph; a covers edge
+    // feeds the coverage panel, and the question shows its standard answer.
+    await page.getByLabel('节点类型').selectOption('objective');
+    await page.getByLabel('目标名称').fill('能说出常见投影的适用场景');
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(page.getByText('目标与问题')).toBeVisible();
+    await page.getByLabel('节点类型').selectOption('question');
+    await page.getByLabel('问题').fill('通分为什么要先找最小公倍数？');
+    await page.getByLabel('标准答案').fill('通分时用最小公倍数作公分母，结果才能最简');
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await expect(page.getByText(/标准答案：通分时用最小公倍数/)).toBeVisible();
+    // Coverage counts approved nodes only; review the objective through the
+    // API so the panel's formal-graph rule is exercised, not bypassed.
+    const graphState = await (
+      await page.request.post('/api/saas/school', {
+        data: { action: 'knowledge-list', courseId: graphCourse!.id },
+      })
+    ).json();
+    const draftObjective = (
+      graphState.points as { id: string; kind: string; status: string }[]
+    ).find((point) => point.kind === 'objective' && point.status === 'draft');
+    expect(draftObjective).toBeDefined();
+    await page.request.post('/api/saas/school', {
+      data: { action: 'knowledge-update', pointId: draftObjective!.id, status: 'approved' },
+    });
+    await page.reload();
+    await page.getByLabel('选择要编辑的课程').selectOption({ index: 1 });
+    await expect(page.getByText(/缺口：\d+ 个知识点/)).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06d-objective-question.png', fullPage: true });
+    // Return to the school desk so the remaining library steps keep their nav.
+    await page.goto('/');
     const report = await (
       await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)
     ).json();
-    expect(report.students[0]).toMatchObject({ name: '验收学生', completed: 1, correct: 1 });
+    expect(report.students[0]).toMatchObject({
+      name: '验收学生',
+      completed: 2,
+      correct: 2,
+      pendingReview: 0,
+    });
     expect(
       (
         await studentPage.request.put(
@@ -287,6 +482,86 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
         )
       ).status(),
     ).toBe(403);
+
+    // U16-b: a seat the school marks as a test account must stay out of formal
+    // results, and the teacher's dialog has to say so.
+    const seatContext = await browser.newContext();
+    await seatContext.route(/\/api\/(tts|chat|generate|voice|grade-quiz)(\/|\?|$)/, (route) =>
+      route.abort(),
+    );
+    const seatPage = await seatContext.newPage();
+    seatPage.setDefaultTimeout(15_000);
+    await seatPage.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));
+    try {
+      const seatRegistered = await seatPage.request.post(
+        'http://localhost:3002/api/saas/register',
+        {
+          data: {
+            email: `seat-${stamp}@school.test`,
+            password: 'classroom-pass',
+            name: '测试席位',
+            kind: 'student',
+            joinCode: account.joinCode,
+          },
+        },
+      );
+      expect(seatRegistered.status()).toBe(201);
+      const seatAccount = await (
+        await seatPage.request.get('http://localhost:3002/api/saas/school')
+      ).json();
+      await page.goto('/');
+      await page
+        .getByRole('navigation', { name: '学校功能' })
+        .getByRole('link', { name: '成员管理' })
+        .click();
+      await page.getByRole('button', { name: '通过', exact: true }).click();
+      // The approval round-trip and the mark are two requests; wait for the
+      // membership before marking the seat.
+      await expect
+        .poll(async () =>
+          (await (await page.request.get('/api/saas/school')).json()).members.some(
+            (row: { email: string }) => row.email === seatAccount.email,
+          ),
+        )
+        .toBe(true);
+      const marked = await page.request.post('/api/saas/school', {
+        data: { action: 'test-seat', userId: seatAccount.userId, isTest: true },
+      });
+      expect(marked.status(), await marked.text()).toBe(200);
+      await seatPage.goto('http://localhost:3002/');
+      await seatPage.getByPlaceholder('课程码', { exact: true }).fill(code);
+      await seatPage.getByRole('button', { name: '进入课程', exact: true }).click();
+      await seatPage.getByRole('button', { name: '确认进入' }).click();
+      await seatPage.getByRole('button', { name: '开始答题' }).click();
+      await seatPage.getByRole('button', { name: /A.*1\/2/ }).click();
+      await seatPage.getByPlaceholder('请在此输入你的回答...').fill('测试席位作答');
+      await seatPage.getByRole('button', { name: '提交答案' }).click();
+      await expect
+        .poll(
+          async () =>
+            (await (await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)).json())
+              .testSeats.submissions,
+        )
+        .toBe(1);
+      const mixed = await (
+        await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)
+      ).json();
+      expect(mixed.students.map((row: { name: string }) => row.name)).toEqual(['验收学生']);
+      expect(mixed.testSeats).toMatchObject({ attendance: 1, submissions: 1 });
+      await page.goto(`/classroom/${lesson.stageId}`);
+      await page.getByRole('button', { name: '上课结果' }).click();
+      await expect(page.getByRole('dialog')).toContainText('测试账号');
+      await expect(page.getByRole('dialog')).toContainText('以上均不计入正式统计');
+      await page.waitForTimeout(600);
+      await page.screenshot({
+        path: 'docs/evidence/u16b-test-seat-excluded.png',
+        fullPage: true,
+      });
+      await page.getByRole('button', { name: 'Close' }).click();
+    } finally {
+      await seatContext.close();
+    }
+    await page.goto('/');
 
     await expect(page.getByRole('button', { name: '新建文件夹' })).toHaveCount(0);
     await page
@@ -305,7 +580,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     );
     const secondSchool = await (
       await page.request.post('/api/saas/school', {
-        data: { action: 'create', orgName: '明课验收第二校' },
+        data: { action: 'create', orgName: '知序验收第二校' },
       })
     ).json();
     orgIds.push(secondSchool.orgId);
@@ -339,12 +614,36 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       ]);
       for (const { stage_id } of stages.rows)
         await pool.query('DELETE FROM document_stages WHERE id = $1', [stage_id]);
+      // Tables that reference the org must go before it: the lesson-graph
+      // links, then the graph, then the audit trail.
+      await pool.query('DELETE FROM saas_question_self_assessments WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_lesson_knowledge WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_knowledge_edges WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_knowledge_points WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_audit_events WHERE org_id = $1', [orgId]);
       for (const table of [
         'saas_quiz_submissions',
         'saas_attendance',
         'saas_generation_jobs',
         'saas_course_codes',
         'saas_lessons',
+      ])
+        await pool.query(`DELETE FROM ${table} WHERE org_id = $1`, [orgId]);
+      // U03: remove course structure before its class groups.
+      await pool.query('DELETE FROM saas_enrollments WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_offerings WHERE org_id = $1', [orgId]);
+      await pool.query(
+        'DELETE FROM saas_course_team t USING saas_courses c WHERE t.course_id = c.id AND c.org_id = $1',
+        [orgId],
+      );
+      await pool.query(
+        'DELETE FROM saas_course_chapters ch USING saas_courses c WHERE ch.course_id = c.id AND c.org_id = $1',
+        [orgId],
+      );
+      await pool.query('DELETE FROM saas_courses WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_terms WHERE org_id = $1', [orgId]);
+      await pool.query('DELETE FROM saas_departments WHERE org_id = $1', [orgId]);
+      for (const table of [
         'saas_class_groups',
         'saas_wallet_topups',
         'saas_ledger',
@@ -359,10 +658,10 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     }
     await pool.query(
       'DELETE FROM saas_sessions WHERE user_id IN (SELECT id FROM saas_users WHERE email = ANY($1))',
-      [[`${stamp}@school.test`, `student-${stamp}@school.test`]],
+      [[`${stamp}@school.test`, `student-${stamp}@school.test`, `seat-${stamp}@school.test`]],
     );
     await pool.query('DELETE FROM saas_users WHERE email = ANY($1)', [
-      [`${stamp}@school.test`, `student-${stamp}@school.test`],
+      [`${stamp}@school.test`, `student-${stamp}@school.test`, `seat-${stamp}@school.test`],
     ]);
     await pool.end();
   }

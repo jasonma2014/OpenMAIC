@@ -718,6 +718,7 @@
     "needsReview": "Noch etwas üben",
     "correct": "richtig",
     "incorrect": "falsch",
+    "pending": "Noch zu prüfen",
     "answering": "In Bearbeitung",
     "submitAnswers": "Antworten abgeben",
     "aiGrading": "Die KI wertet aus...",
@@ -1026,6 +1027,8 @@
     "deleteFolderConfirmRemove": "Dadurch werden der Ordner und seine Kurse einschließlich des Chatverlaufs gelöscht.",
     "notFound": "Kurs nicht gefunden",
     "notFoundDesc": "Dieser Kurs existiert nicht oder wurde gelöscht.",
+    "localOnly": "Nur im Browser, in dem er erstellt wurde",
+    "localOnlyDesc": "Lokale Kurse öffnen sich nur dort, wo sie erstellt wurden. Dass er fehlt, heißt nicht, dass er gelöscht ist.",
     "loadUnavailable": "Kurs konnte nicht geladen werden",
     "loadUnavailableDesc": "Der Kurs konnte nicht abgerufen werden. Prüfen Sie Ihren Zugriff oder versuchen Sie es erneut.",
     "backToHome": "Zurück zur Startseite"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "Die Datei ist zu groß. Wähle bitte eine Datei unter 50 MB aus.",
     "courseMaterialCountLimit": "Du kannst bis zu 5 Dateien als Kursmaterial hochladen",
     "courseMaterialTotalSizeLimit": "Die Gesamtgröße der Kursmaterialien muss unter 150 MB liegen",
-    "unsupportedCourseMaterial": "Dieses Format wird vom aktuellen Extraktor nicht unterstützt. Wechsle den Extraktor oder wähle eine andere Datei."
+    "unsupportedCourseMaterial": "Dieses Format wird vom aktuellen Extraktor nicht unterstützt. Wechsle den Extraktor oder wähle eine andere Datei.",
+    "grade": "Jahrgangsstufe, z. B. Klasse 3",
+    "textbook": "Lehrbuch",
+    "periods": "Unterrichtsstunden",
+    "baseline": "Vorwissen der Lernenden",
+    "objectives": "Lernziele",
+    "lessonBriefRequired": "Bitte Jahrgangsstufe und Lernziele angeben"
   },
   "generation": {
     "pdfLoadFailed": "PDF-Datei konnte nicht geladen werden. Bitte versuche es erneut.",
@@ -1886,7 +1895,7 @@
       "download": "Herunterladen",
       "detailFailed": "Die Skill-Details konnten nicht geladen werden",
       "contentLabel": "Inhalt",
-      "builtinDetailNote": "Dieser Skill ist in 明课 enthalten. Lade ihn herunter, um ihn in einen anderen Agenten-Arbeitsbereich zu importieren.",
+      "builtinDetailNote": "Dieser Skill ist in 知序 enthalten. Lade ihn herunter, um ihn in einen anderen Agenten-Arbeitsbereich zu importieren.",
       "upload": "Hochladen",
       "uploading": "Wird hochgeladen…",
       "uploadFailed": "Der Skill konnte nicht hochgeladen werden. Prüfe die Datei und versuche es erneut.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "Lehrervorschau · zählt nicht zu den offiziellen Ergebnissen"
   }
 }

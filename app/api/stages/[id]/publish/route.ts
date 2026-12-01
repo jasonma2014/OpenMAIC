@@ -30,18 +30,19 @@ async function ensureCourseCode(
   req: NextRequest,
 ): Promise<string | null> {
   const db = await openSaasDb();
-  const lesson = await db.query<{ class_group_id: string }>(
-    'SELECT class_group_id FROM saas_lessons WHERE org_id = $1 AND stage_id = $2',
+  const lesson = await db.query<{ class_group_id: string; offering_id: string | null }>(
+    'SELECT class_group_id, offering_id FROM saas_lessons WHERE org_id = $1 AND stage_id = $2',
     [orgId, stageId],
   );
   const classGroupId = lesson.rows[0]?.class_group_id;
+  const offeringId = lesson.rows[0]?.offering_id ?? null;
   if (!classGroupId) return null;
   const principal = await saasPrincipalFromHeaders(req.headers);
   if (!principal || principal.orgId !== orgId) throw new SchoolError('forbidden');
   await manageableClass(db, principal.userId, orgId, classGroupId);
   const existing = await db.query<{ code: string }>(
-    'SELECT code FROM saas_course_codes WHERE org_id = $1 AND stage_id = $2',
-    [orgId, stageId],
+    'SELECT code FROM saas_course_codes WHERE org_id = $1 AND class_group_id = $2 AND stage_id = $3',
+    [orgId, classGroupId, stageId],
   );
   if (existing.rows[0]?.code) return existing.rows[0].code;
   const issued = await issueCourseCode({
@@ -49,6 +50,7 @@ async function ensureCourseCode(
     classGroupId,
     stageId,
     title,
+    offeringId,
     schools: schoolRepository(db),
   });
   return issued.code;

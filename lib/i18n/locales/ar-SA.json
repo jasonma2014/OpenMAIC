@@ -718,6 +718,7 @@
     "needsReview": "يحتاج مراجعة",
     "correct": "صحيح",
     "incorrect": "خطأ",
+    "pending": "قيد المراجعة",
     "answering": "قيد الإجابة",
     "submitAnswers": "إرسال الإجابات",
     "aiGrading": "الذكاء الاصطناعي يصحح...",
@@ -1026,6 +1027,8 @@
     "deleteFolderAndCourses_other": "حذف المجلد و {{count}} دورة",
     "notFound": "لم يتم العثور على الدورة",
     "notFoundDesc": "هذه الدورة غير موجودة أو تم حذفها.",
+    "localOnly": "يوجد فقط في المتصفح الذي أنشئ فيه",
+    "localOnlyDesc": "الدورات المحلية تُفتح فقط حيث أُنشئت. عدم ظهورها لا يعني حذفها.",
     "loadUnavailable": "تعذر تحميل هذه الدورة",
     "loadUnavailableDesc": "تعذر استرداد الدورة. تحقق من صلاحية الوصول أو حاول مرة أخرى.",
     "backToHome": "العودة إلى الصفحة الرئيسية"
@@ -1039,7 +1042,13 @@
     "fileTooLarge": "الملف كبير جدًا. يرجى اختيار ملف أصغر من 50 ميغابايت",
     "courseMaterialCountLimit": "يمكنك رفع ما يصل إلى 5 ملفات لمواد المقرر",
     "courseMaterialTotalSizeLimit": "يجب أن يكون الحجم الإجمالي لمواد المقرر أقل من 150 ميغابايت",
-    "unsupportedCourseMaterial": "المستخرج الحالي لا يدعم هذه الصيغة. غيّر المستخرج أو اختر ملفًا آخر."
+    "unsupportedCourseMaterial": "المستخرج الحالي لا يدعم هذه الصيغة. غيّر المستخرج أو اختر ملفًا آخر.",
+    "grade": "الصف، مثل الصف الثالث",
+    "textbook": "الكتاب المدرسي",
+    "periods": "الحصص",
+    "baseline": "معرفة الطلاب السابقة",
+    "objectives": "أهداف التعليم",
+    "lessonBriefRequired": "يرجى إدخال الصف وأهداف التعليم"
   },
   "generation": {
     "pdfLoadFailed": "فشل تحميل ملف PDF، يرجى المحاولة مرة أخرى",
@@ -1886,7 +1895,7 @@
       "download": "تنزيل",
       "detailFailed": "تعذّر تحميل تفاصيل المهارة",
       "contentLabel": "المحتوى",
-      "builtinDetailNote": "هذه المهارة مرفقة مع 明课. نزّلها لاستيرادها إلى مساحة عمل وكيل أخرى.",
+      "builtinDetailNote": "هذه المهارة مرفقة مع 知序. نزّلها لاستيرادها إلى مساحة عمل وكيل أخرى.",
       "upload": "رفع",
       "uploading": "جارٍ الرفع…",
       "uploadFailed": "تعذّر رفع المهارة. تحقّق من الملف وحاول مرة أخرى.",
@@ -2127,6 +2136,7 @@
     "phone": "Phone",
     "smsCode": "Verification code",
     "smsSend": "Send code",
-    "smsSent": "Code sent"
+    "smsSent": "Code sent",
+    "teacherPreview": "معاينة المعلم · لا تُحتسب في النتائج الرسمية"
   }
 }

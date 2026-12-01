@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// MINGKE_UNIVERSITY_E2E boots the local server in university mode so the
+// student-invite suite can prove the public sign-up entry is closed.
+const universityMode = process.env.MINGKE_UNIVERSITY_E2E === 'true';
+
 export default defineConfig({
   testDir: './e2e/tests',
   fullyParallel: true,
@@ -27,16 +31,23 @@ export default defineConfig({
     // run the dev server.
     command: process.env.CI ? 'pnpm start' : 'pnpm dev',
     url: 'http://localhost:3002',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && !universityMode,
     timeout: 120_000,
     // Enable the MAIC Editor (Pro mode) so editor e2e can reach it. This is a
     // build-time NEXT_PUBLIC_* flag: in CI it must be set on the dedicated
     // `pnpm build` step; locally `pnpm dev` reads it here.
     env: {
       PORT: '3002',
+      ...(universityMode ? { OPENMAIC_UNIVERSITY_MODE: 'true', NEXT_PUBLIC_UNIVERSITY_MODE: 'true' } : {}),
       NEXT_PUBLIC_MAIC_EDITOR_ENABLED: 'true',
       NEXT_PUBLIC_PI_CHAT_ENABLED: 'true',
       NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED: 'true',
+      // Durable generation queue: the secret lets the worker script drive jobs,
+      // and the stub replaces only the paid model step for the opt-in
+      // recovery spec. Both are inert in a production build.
+      OPENMAIC_WORKER_SECRET: process.env.OPENMAIC_WORKER_SECRET ?? 'e2e-worker-secret',
+      SAAS_GENERATION_STUB: '1',
+      SAAS_GENERATION_LEASE_MS: '4000',
     },
   },
 });

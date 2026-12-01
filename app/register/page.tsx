@@ -6,9 +6,11 @@ import Link from 'next/link';
 import { AccountForm } from '@/components/saas/account-form';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { isUniversityModePublic } from '@/lib/config/feature-flags';
 
 export default function RegisterPage() {
   const { t } = useI18n();
+  const universityMode = isUniversityModePublic();
   const [kind, setKind] = useState<'teacher' | 'student' | null>(null);
   if (kind === 'teacher') return <AccountForm mode="register-teacher" />;
   if (kind === 'student') return <AccountForm mode="register-student" />;
@@ -20,9 +22,11 @@ export default function RegisterPage() {
         <Button className="w-full" onClick={() => setKind('teacher')}>
           {t('saas.register-teacherTitle')}
         </Button>
-        <Button className="w-full" variant="outline" onClick={() => setKind('student')}>
-          {t('saas.register-studentTitle')}
-        </Button>
+        {universityMode ? null : (
+          <Button className="w-full" variant="outline" onClick={() => setKind('student')}>
+            {t('saas.register-studentTitle')}
+          </Button>
+        )}
         <Link href="/login" className="block text-sm text-muted-foreground">
           {t('saas.loginTitle')}
         </Link>

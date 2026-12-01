@@ -159,7 +159,7 @@ it('grades stored choice questions on the server and keeps submission retries id
   });
 });
 
-it('keeps a wrong written answer in the same lesson and explains what was missed', async () => {
+it('never auto-scores a written answer, including text copied from the analysis', async () => {
   const scene: Scene = {
     id: 'quiz-open',
     stageId,
@@ -178,30 +178,72 @@ it('keeps a wrong written answer in the same lesson and explains what was missed
       ],
     },
   };
-  const wrong = await submitLessonQuiz(
+  const cases: Array<{ attemptId: string; answer: string; answered: boolean }> = [
+    { attemptId: 'open-synonym', answer: '把整体平分成若干份，取其中几份', answered: true },
+    { attemptId: 'open-partial', answer: '平均分', answered: true },
+    { attemptId: 'open-negation', answer: '不是平均分以后的几份', answered: true },
+    { attemptId: 'open-copied', answer: '平均分以后的几份', answered: true },
+    { attemptId: 'open-blank', answer: '   ', answered: false },
+  ];
+  for (const entry of cases) {
+    const submission = await submitLessonQuiz(
+      db,
+      student,
+      stageId,
+      { sceneId: scene.id, attemptId: entry.attemptId, answers: { 'open-1': entry.answer } },
+      async () => scene,
+    );
+    expect(submission.answers[0]).toMatchObject({
+      correct: null,
+      answered: entry.answered,
+    });
+    expect(submission.answers[0].comment).toBeUndefined();
+    expect(submission.answers[0].followUp).toBeUndefined();
+  }
+});
+
+it('counts a written answer as pending until the teacher decides it', async () => {
+  const scene: Scene = {
+    id: 'quiz-review',
+    stageId,
+    type: 'quiz',
+    title: '待复核',
+    order: 3,
+    content: {
+      type: 'quiz',
+      questions: [
+        {
+          id: 'review-1',
+          type: 'short_answer',
+          question: '说说你的步骤',
+          analysis: '先算加法再算乘法',
+        },
+      ],
+    },
+  };
+  await submitLessonQuiz(
     db,
     student,
     stageId,
-    { sceneId: scene.id, attemptId: 'open-wrong', answers: { 'open-1': '就是一个数字' } },
+    { sceneId: scene.id, attemptId: 'review-attempt', answers: { 'review-1': '先算加法再算乘法' } },
     async () => scene,
   );
-  expect(wrong.answers[0]).toMatchObject({
-    correct: false,
-    comment: expect.stringContaining('平均分以后的几份'),
-    followUp: { lessonId: stageId, prompt: '分数是什么' },
-  });
-  const right = await submitLessonQuiz(
-    db,
-    student,
-    stageId,
-    { sceneId: scene.id, attemptId: 'open-right', answers: { 'open-1': '平均分以后的几份' } },
-    async () => scene,
-  );
-  expect(right.answers[0]).toMatchObject({
+  const pending = await lessonResults(db, teacher, stageId);
+  expect(
+    pending.students[0].answers.find((answer) => answer.questionId === 'review-1'),
+  ).toMatchObject({ correct: null, answered: true });
+  expect(pending.students[0].pendingReview).toBeGreaterThanOrEqual(1);
+  await reviewLessonAnswer(db, teacher, stageId, {
+    studentId: student.userId,
+    sceneId: scene.id,
+    attemptId: 'review-attempt',
+    questionId: 'review-1',
     correct: true,
-    comment: '平均分以后的几份',
   });
-  expect(right.answers[0].followUp).toBeUndefined();
+  const reviewed = await lessonResults(db, teacher, stageId);
+  expect(
+    reviewed.students[0].answers.find((answer) => answer.questionId === 'review-1'),
+  ).toMatchObject({ correct: true });
 });
 
 it('lets the class teacher review a written answer while students cannot change their own marks', async () => {
@@ -216,8 +258,12 @@ it('lets the class teacher review a written answer while students cannot change 
     reason: 'forbidden',
   });
   await reviewLessonAnswer(db, teacher, stageId, review);
-  expect((await lessonResults(db, teacher, stageId)).students[0]).toMatchObject({
-    correct: 3,
-    pendingReview: 0,
+  const after = (await lessonResults(db, teacher, stageId)).students[0];
+  expect(after.correct).toBe(3);
+  expect(after.answers.find((answer) => answer.questionId === 'q3')).toMatchObject({
+    correct: true,
   });
+  expect(
+    after.answers.filter((answer) => answer.correct === null).map((answer) => answer.questionId),
+  ).not.toContain('q3');
 });

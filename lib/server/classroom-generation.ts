@@ -97,6 +97,8 @@ export interface ClassroomGenerationProgress {
 
 export interface GenerateClassroomResult {
   id: string;
+  /** Local media namespace for a school attempt, separate from its durable stage ID. */
+  mediaClassroomId?: string;
   url: string;
   stage: Stage;
   scenes: Scene[];
@@ -204,15 +206,15 @@ Return a JSON object with this exact structure:
  * created through `POST /api/classroom` has a JSON file but no directory.
  * `readClassroom` hides reserved documents, so an in-flight (or crashed)
  * reservation is never served as an empty classroom. On `EEXIST` a fresh id is
- * generated and retried, bounded exactly like the create route. The process now
- * owns the id, so the final persist is an ordinary overwrite of that same file.
+ * generated and retried, bounded exactly like the create route. Standalone
+ * generation replaces this file; school generation keeps it as a hidden
+ * reservation for the attempt's media directory instead of publishing a share.
  */
 async function reserveGeneratedClassroom(
   buildStage: (id: string) => Stage,
-  reservedId?: string,
 ): Promise<{ id: string; stage: Stage }> {
   for (let attempt = 0; ; attempt += 1) {
-    const id = reservedId ?? generateClassroomId();
+    const id = generateClassroomId();
     const stage = buildStage(id);
     try {
       await reserveClassroom(id, stage);
@@ -220,7 +222,6 @@ async function reserveGeneratedClassroom(
     } catch (error) {
       if (
         !(error instanceof ClassroomAlreadyExistsError) ||
-        reservedId !== undefined ||
         attempt >= CLASSROOM_ID_MAX_ATTEMPTS - 1
       ) {
         throw error;
@@ -234,6 +235,7 @@ export async function generateClassroom(
   input: GenerateClassroomInput,
   options: {
     baseUrl: string;
+    /** Durable school lesson ID; local files still use a fresh reservation. */
     stageId?: string;
     onProgress?: (progress: ClassroomGenerationProgress) => Promise<void> | void;
   },
@@ -579,44 +581,39 @@ export async function generateClassroom(
 
   const createdAt = Date.now();
   const generationPrompts = generationPromptsFromRequirement(requirement, createdAt);
-  const { id: stageId, stage } = await reserveGeneratedClassroom(
-    (id) => ({
-      id,
-      name: courseTitle || outlines[0]?.title || requirement.slice(0, 50),
-      description: undefined,
-      languageDirective,
-      videoManifest: buildVideoManifestFromOutlines(outlines),
-      style: 'interactive',
-      createdAt,
-      updatedAt: createdAt,
-      ...(generationPrompts ? { generationPrompts } : {}),
-      // For LLM-generated agents, embed full configs so the client can
-      // hydrate the agent registry without prior IndexedDB data.
-      // For default agents, just record IDs — the client already has them.
-      ...(agentMode === 'generate'
-        ? {
-            generatedAgentConfigs: agents.map((a, i) => ({
-              id: a.id,
-              name: a.name,
-              role: a.role,
-              persona: a.persona || '',
-              avatar: AGENT_DEFAULT_AVATARS[i % AGENT_DEFAULT_AVATARS.length],
-              color: AGENT_COLOR_PALETTE[i % AGENT_COLOR_PALETTE.length],
-              priority: a.role === 'teacher' ? 10 : a.role === 'assistant' ? 7 : 5,
-            })),
-          }
-        : {
-            agentIds: agents.map((a) => a.id),
-          }),
-    }),
-    options.stageId,
-  );
+  const { id: classroomId, stage } = await reserveGeneratedClassroom((id) => ({
+    id: options.stageId ?? id,
+    name: courseTitle || outlines[0]?.title || requirement.slice(0, 50),
+    description: undefined,
+    languageDirective,
+    videoManifest: buildVideoManifestFromOutlines(outlines),
+    style: 'interactive',
+    createdAt,
+    updatedAt: createdAt,
+    ...(generationPrompts ? { generationPrompts } : {}),
+    // For LLM-generated agents, embed full configs so the client can
+    // hydrate the agent registry without prior IndexedDB data.
+    // For default agents, just record IDs — the client already has them.
+    ...(agentMode === 'generate'
+      ? {
+          generatedAgentConfigs: agents.map((a, i) => ({
+            id: a.id,
+            name: a.name,
+            role: a.role,
+            persona: a.persona || '',
+            avatar: AGENT_DEFAULT_AVATARS[i % AGENT_DEFAULT_AVATARS.length],
+            color: AGENT_COLOR_PALETTE[i % AGENT_COLOR_PALETTE.length],
+            priority: a.role === 'teacher' ? 10 : a.role === 'assistant' ? 7 : 5,
+          })),
+        }
+      : {
+          agentIds: agents.map((a) => a.id),
+        }),
+  }));
 
-  // The reservation above claims the id; everything below owns it. If
-  // generation throws before `persistClassroom` succeeds, release the
-  // placeholder so a failed run does not burn the id or leave an unreadable
-  // file behind. `persisted` is the completion marker.
-  let persisted: Awaited<ReturnType<typeof persistClassroom>> | undefined;
+  // Keep the reservation if we published a standalone classroom or handed
+  // media off to the school job for import (including checkpoint recovery).
+  let keepReservation = false;
   try {
     const store = createInMemoryStore(stage);
     const api = createStageAPI(store);
@@ -745,7 +742,7 @@ export async function generateClassroom(
       try {
         const mediaMap = await generateMediaForClassroom(
           outlines,
-          stageId,
+          classroomId,
           options.baseUrl,
           async (items) => {
             await options.onProgress?.({
@@ -778,7 +775,7 @@ export async function generateClassroom(
       });
 
       try {
-        await generateTTSForClassroom(scenes, stageId, options.baseUrl, async (items) => {
+        await generateTTSForClassroom(scenes, classroomId, options.baseUrl, async (items) => {
           await options.onProgress?.({
             step: 'generating_tts',
             progress: 94 + Math.floor((4 * items.completed) / Math.max(items.total, 1)),
@@ -804,31 +801,36 @@ export async function generateClassroom(
       totalScenes: outlines.length,
     });
 
-    // The id was reserved before media/TTS generation, so the process owns it and
-    // this is an ordinary overwrite that replaces the placeholder.
-    persisted = await persistClassroom({ id: stageId, stage, scenes }, options.baseUrl);
-
-    log.info(`Classroom persisted: ${persisted.id}, URL: ${persisted.url}`);
+    const classroom =
+      options.stageId === undefined
+        ? await persistClassroom({ id: classroomId, stage, scenes }, options.baseUrl)
+        : {
+            id: stage.id,
+            url: `${options.baseUrl}/classroom/${stage.id}`,
+            stage,
+            scenes,
+            createdAt: new Date(stage.createdAt).toISOString(),
+            mediaClassroomId: classroomId,
+          };
+    // A standalone share already exists even if a progress callback throws.
+    keepReservation = options.stageId === undefined;
 
     await options.onProgress?.({
       step: 'completed',
       progress: 100,
       message: 'Classroom generation completed',
-      scenesGenerated: persisted.scenes.length,
+      scenesGenerated: classroom.scenes.length,
       totalScenes: outlines.length,
     });
 
+    keepReservation = true;
     return {
-      id: persisted.id,
-      url: persisted.url,
-      stage: persisted.stage,
-      scenes: persisted.scenes,
-      scenesCount: persisted.scenes.length,
-      createdAt: persisted.createdAt,
+      ...classroom,
+      scenesCount: classroom.scenes.length,
     };
   } finally {
-    if (!persisted) {
-      await releaseClassroomReservation(stageId);
+    if (!keepReservation) {
+      await releaseClassroomReservation(classroomId);
     }
   }
 }

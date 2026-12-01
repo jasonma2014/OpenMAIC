@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-import { isSaasEnabled } from '@/lib/config/feature-flags';
+import { isSaasEnabled, isUniversityMode } from '@/lib/config/feature-flags';
 import {
   SaasConflictError,
   SaasInputError,
@@ -24,7 +24,41 @@ import {
 } from '@/lib/saas/school';
 import { schoolRepository } from '@/lib/saas/school-store';
 import { prepareLesson } from '@/lib/saas/lessons';
+import {
+  addCourseChapter,
+  addCourseTeamMember,
+  createCourse,
+  createOffering,
+  enrollStudent,
+  getOffering,
+  listCourseChapters,
+  listCourses,
+  listEnrollments,
+  listOfferings,
+} from '@/lib/saas/courses';
 import { readWallet, rechargeTrialWallet } from '@/lib/saas/wallet';
+import { setTestSeat } from '@/lib/saas/data-origin';
+import { createStudentInvite, revokeStudentEnrollment } from '@/lib/saas/invites';
+import { importStudentRoster } from '@/lib/saas/roster';
+import { listAuditEvents } from '@/lib/saas/audit';
+import {
+  addKnowledgeEdge,
+  courseCoverage,
+  createKnowledgePoint,
+  deleteKnowledgePoint,
+  listKnowledgeEdges,
+  listKnowledgePoints,
+  listPointResources,
+  exportKnowledgeGraph,
+  importKnowledgeGraph,
+  listSelfAssessments,
+  mergeKnowledgePoints,
+  setLessonKnowledgeMapping,
+  submitSelfAssessment,
+  updateKnowledgePoint,
+} from '@/lib/saas/knowledge';
+import { extractKnowledgePoints } from '@/lib/saas/knowledge-extract';
+import { createKnowledgeGenerator } from '@/lib/saas/knowledge-generator';
 import { SAAS_SESSION_COOKIE, sessionCookieOptions } from '@/lib/saas/cookie';
 import { openSaasDb } from '@/lib/saas/db';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
@@ -64,6 +98,7 @@ export function saasErrorResponse(error: unknown): NextResponse {
   if (error instanceof SaasConflictError) return apiError('INVALID_REQUEST', 409, error.message);
   if (error instanceof SchoolError)
     return apiError('INVALID_REQUEST', 400, schoolMessage(error.reason));
+  console.error('SaaS action failed', error);
   return apiError('INTERNAL_ERROR', 503, 'SaaS database is unavailable');
 }
 
@@ -82,6 +117,8 @@ function asRecord(body: unknown): Record<string, unknown> {
 export async function registerFromBody(body: unknown): Promise<NextResponse> {
   if (!isSaasEnabled()) return saasDisabled();
   const record = asRecord(body);
+  if (isUniversityMode() && record.kind === 'student')
+    return apiError('INVALID_REQUEST', 403, '高校版暂不开放学生自注册');
   try {
     const db = await openSaasDb();
     const { token, user } = await db.transaction(async (tx) => {
@@ -180,6 +217,12 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
       if (!desk) return apiError('UNAUTHENTICATED', 401, 'Sign in required');
       const schools = schoolRepository(db);
       const action = record.action;
+      if (
+        isUniversityMode() &&
+        desk.kind === 'student' &&
+        (action === 'apply' || action === 'course-entry')
+      )
+        return apiError('INVALID_REQUEST', 403, '高校版暂不开放学生自助加入和课程码入口');
       if (action === 'wallet' || action === 'top-up') {
         if (!desk.orgId) throw new SchoolError('forbidden');
         return apiSuccess(
@@ -232,6 +275,240 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
           userId: record.userId,
           schools,
         });
+      } else if (action === 'test-seat') {
+        // U16-b: mark a student membership as a test seat so their answers never
+        // count as formal learning data. Authority is checked against the stored
+        // membership inside setTestSeat.
+        if (!desk.orgId || typeof record.userId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少要标记的学生');
+        }
+        if (typeof record.isTest !== 'boolean') {
+          return apiError('INVALID_REQUEST', 400, '请说明是否为测试账号');
+        }
+        await setTestSeat(
+          db,
+          { userId: desk.userId, orgId: desk.orgId },
+          record.userId,
+          record.isTest,
+        );
+      } else if (action === 'invite-student') {
+        // U16-a: the school opens the student account and the enrollment in one
+        // act, so an invited student is exactly an enrolled student.
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        const invite = await createStudentInvite(
+          db,
+          { userId: desk.userId, orgId: desk.orgId },
+          { email: record.email, name: record.name, offeringId: record.offeringId },
+        );
+        return apiSuccess(
+          {
+            invitePath: `/join/${invite.token}`,
+            studentId: invite.studentId,
+            expiresAt: invite.expiresAt,
+          },
+          201,
+        );
+      } else if (action === 'revoke-enrollment') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        if (typeof record.offeringId !== 'string' || typeof record.userId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少教学班或学生');
+        }
+        await revokeStudentEnrollment(
+          db,
+          { userId: desk.userId, orgId: desk.orgId },
+          record.offeringId,
+          record.userId,
+        );
+      } else if (action === 'import-roster') {
+        // U16-d: one paste opens accounts for a whole class. The invite paths are
+        // returned once; nothing stores the plaintext token.
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        const report = await importStudentRoster(
+          db,
+          { userId: desk.userId, orgId: desk.orgId },
+          { offeringId: record.offeringId, csv: record.csv },
+        );
+        return apiSuccess(
+          {
+            created: report.created.map((row) => ({
+              line: row.line,
+              email: row.email,
+              invitePath: `/join/${row.token}`,
+            })),
+            skipped: report.skipped,
+            errors: report.errors,
+          },
+          201,
+        );
+      } else if (action === 'audit-list') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        const limit = typeof record.limit === 'number' ? record.limit : 100;
+        const events = await listAuditEvents(db, { userId: desk.userId, orgId: desk.orgId }, limit);
+        if (!events) return apiError('INVALID_REQUEST', 403, '只有学校管理员可以查看操作记录');
+        return apiSuccess({ events });
+      } else if (action === 'knowledge-list') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        const actor = { userId: desk.userId, orgId: desk.orgId };
+        return apiSuccess({
+          points: await listKnowledgePoints(db, actor, record.courseId),
+          edges: await listKnowledgeEdges(db, actor, record.courseId),
+          coverage: await courseCoverage(db, actor, record.courseId),
+        });
+      } else if (action === 'knowledge-create') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess(
+          {
+            point: await createKnowledgePoint(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              {
+                courseId: record.courseId,
+                title: record.title,
+                summary: record.summary,
+                sourceRef: record.sourceRef,
+                kind: record.kind,
+                standardAnswer: record.standardAnswer,
+              },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'knowledge-update') {
+        if (!desk.orgId || typeof record.pointId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少知识点');
+        }
+        await updateKnowledgePoint(db, { userId: desk.userId, orgId: desk.orgId }, record.pointId, {
+          title: record.title,
+          summary: record.summary,
+          status: record.status,
+          standardAnswer: record.standardAnswer,
+        });
+      } else if (action === 'question-assess') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess(
+          {
+            assessment: await submitSelfAssessment(
+              db,
+              { userId: desk.userId, orgId: desk.orgId, role: desk.role ?? undefined },
+              {
+                questionId: record.questionId,
+                lessonId: record.lessonId,
+                answer: record.answer,
+                rating: record.rating,
+              },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'question-assessments') {
+        if (!desk.orgId || typeof record.questionId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少问题');
+        }
+        return apiSuccess({
+          assessments: await listSelfAssessments(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.questionId,
+          ),
+        });
+      } else if (action === 'knowledge-delete') {
+        if (!desk.orgId || typeof record.pointId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少知识点');
+        }
+        await deleteKnowledgePoint(db, { userId: desk.userId, orgId: desk.orgId }, record.pointId);
+      } else if (action === 'knowledge-edge') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess(
+          {
+            edge: await addKnowledgeEdge(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              {
+                courseId: record.courseId,
+                fromId: record.fromId,
+                toId: record.toId,
+                kind: record.kind,
+              },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'knowledge-extract') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess(
+          await extractKnowledgePoints(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            {
+              courseId: record.courseId,
+              text: record.text,
+              generate: createKnowledgeGenerator(),
+            },
+          ),
+          201,
+        );
+      } else if (action === 'knowledge-resources') {
+        if (!desk.orgId || typeof record.pointId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少知识点');
+        }
+        return apiSuccess({
+          resources: await listPointResources(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.pointId,
+          ),
+        });
+      } else if (action === 'knowledge-export') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess({
+          graph: await exportKnowledgeGraph(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+          ),
+        });
+      } else if (action === 'knowledge-import') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess({
+          imported: await importKnowledgeGraph(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            { courseId: record.courseId, graph: record.graph },
+          ),
+        });
+      } else if (action === 'knowledge-merge') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess(
+          {
+            merge: await mergeKnowledgePoints(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              {
+                courseId: record.courseId,
+                fromId: record.fromId,
+                intoId: record.intoId,
+              },
+            ),
+          },
+          200,
+        );
+      } else if (action === 'lesson-map') {
+        if (!desk.orgId) return apiError('INVALID_REQUEST', 400, '请先加入学校');
+        return apiSuccess({
+          mapping: await setLessonKnowledgeMapping(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            {
+              stageId: record.stageId,
+              chapterId: record.chapterId,
+              pointIds: record.pointIds,
+            },
+          ),
+        });
       } else if (action === 'class') {
         if (!desk.orgId || typeof record.adminUserId !== 'string') {
           return apiError('INVALID_REQUEST', 400, '请选择班级管理员');
@@ -243,6 +520,127 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
           adminUserId: record.adminUserId,
           schools,
         });
+      } else if (action === 'course-create') {
+        if (!desk.orgId) throw new SchoolError('forbidden');
+        return apiSuccess(
+          {
+            course: await createCourse(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              {
+                title: record.title,
+                grade: record.grade,
+                subject: record.subject,
+                departmentId: record.departmentId,
+                chapters: record.chapters,
+              },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'course-list') {
+        if (!desk.orgId) throw new SchoolError('forbidden');
+        return apiSuccess({
+          courses: await listCourses(db, { userId: desk.userId, orgId: desk.orgId }),
+        });
+      } else if (action === 'course-chapter') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess(
+          {
+            chapter: await addCourseChapter(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              record.courseId,
+              { title: record.title },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'course-chapters') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess({
+          chapters: await listCourseChapters(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+          ),
+        });
+      } else if (action === 'course-team') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess(
+          await addCourseTeamMember(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+            { userId: record.userId, role: record.role },
+          ),
+        );
+      } else if (action === 'offering-create') {
+        if (!desk.orgId) throw new SchoolError('forbidden');
+        return apiSuccess(
+          {
+            offering: await createOffering(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              {
+                courseId: record.courseId,
+                classGroupId: record.classGroupId,
+                termId: record.termId,
+              },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'offering-list') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess({
+          offerings: await listOfferings(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+          ),
+        });
+      } else if (action === 'offering-get') {
+        if (!desk.orgId || typeof record.offeringId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少开课');
+        }
+        return apiSuccess({
+          offering: await getOffering(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.offeringId,
+          ),
+        });
+      } else if (action === 'offering-enroll') {
+        if (!desk.orgId || typeof record.offeringId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少开课');
+        }
+        return apiSuccess(
+          await enrollStudent(db, { userId: desk.userId, orgId: desk.orgId }, record.offeringId, {
+            userId: record.userId,
+            email: record.email,
+          }),
+          201,
+        );
+      } else if (action === 'offering-enrollments') {
+        if (!desk.orgId || typeof record.offeringId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少开课');
+        }
+        return apiSuccess({
+          enrollments: await listEnrollments(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.offeringId,
+          ),
+        });
       } else if (action === 'prepare-lesson') {
         if (!desk.orgId) throw new SchoolError('forbidden');
         return apiSuccess(
@@ -253,6 +651,9 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
             title: record.title,
             grade: record.grade,
             subject: record.subject,
+            courseId: record.courseId,
+            chapterId: record.chapterId,
+            offeringId: record.offeringId,
           }),
           201,
         );
@@ -273,6 +674,18 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
           [record.classGroupId, desk.orgId, record.adminUserId],
         );
         if (!updated.rows.length) throw new SchoolError('forbidden');
+        // U03: the class teacher also joins the team of every course taught in
+        // that class, so reassigning a class keeps content permissions with
+        // the person now responsible for it.
+        await db.query(
+          `INSERT INTO saas_course_team (course_id, user_id, role)
+           SELECT DISTINCT o.course_id, $3, 'teacher'
+             FROM saas_offerings o
+            WHERE o.org_id = $2 AND o.class_group_id = $1
+           ON CONFLICT (course_id, user_id) DO UPDATE
+             SET role = CASE WHEN saas_course_team.role = 'owner' THEN 'owner' ELSE 'teacher' END`,
+          [record.classGroupId, desk.orgId, record.adminUserId],
+        );
       } else if (action === 'course-entry') {
         const entry = await confirmCourseEntry({
           userId: desk.userId,

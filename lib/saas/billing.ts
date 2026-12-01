@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SaasDb } from '@/lib/saas/accounts';
-import { currentSaasOrgId } from '@/lib/saas/context';
+import { currentSaasOrgId, currentSaasStageId } from '@/lib/saas/context';
 import {
   quoteDeepSeek,
   quoteMinimaxImage,
@@ -54,7 +54,7 @@ export type DebitResult = 'free' | 'debited' | 'insufficient';
 export async function debitOrgWallet(
   db: SaasDb,
   orgId: string,
-  input: { kind: string; cost: MilliYuan; retail: MilliYuan },
+  input: { kind: string; cost: MilliYuan; retail: MilliYuan; stageId?: string },
 ): Promise<DebitResult> {
   if (input.retail <= 0) return 'free';
   return db.transaction(async (tx) => {
@@ -67,9 +67,9 @@ export async function debitOrgWallet(
     );
     if (!updated.rows[0]) return 'insufficient';
     await tx.query(
-      `INSERT INTO saas_ledger (id, org_id, kind, cost_milli_yuan, retail_milli_yuan)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [randomUUID(), orgId, input.kind, input.cost, input.retail],
+      `INSERT INTO saas_ledger (id, org_id, kind, cost_milli_yuan, retail_milli_yuan, stage_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [randomUUID(), orgId, input.kind, input.cost, input.retail, input.stageId ?? null],
     );
     return 'debited';
   });
@@ -83,8 +83,14 @@ export async function debitOrgWallet(
 export async function billRecordedUsage(record: UsageRecord, at: Date): Promise<void> {
   const orgId = currentSaasOrgId();
   if (!orgId) return;
+  const stageId = currentSaasStageId();
   const { openSaasDb } = await import('@/lib/saas/db');
   const cost = quoteUsageCost(record, at);
   const retail = retailFromCost(cost, markupBps(process.env.OPENMAIC_SAAS_MARKUP_BPS));
-  await debitOrgWallet(await openSaasDb(), orgId, { kind: record.kind, cost, retail });
+  await debitOrgWallet(await openSaasDb(), orgId, {
+    kind: record.kind,
+    cost,
+    retail,
+    ...(stageId ? { stageId } : {}),
+  });
 }

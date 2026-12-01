@@ -25,7 +25,7 @@ export function BrandLockup({
       <span
         aria-hidden="true"
         className={cn('font-semibold tracking-tight', metrics.text)}
-        style={{ color: brand.themeColor }}
+        style={{ color: 'var(--brand-ink)' }}
       >
         {brand.productName}
       </span>

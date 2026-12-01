@@ -197,7 +197,9 @@ describe('classroom surfaces feed the sidecar into the gate', () => {
     const refreshStart = source.indexOf('const refreshOwnership = useCallback(');
     const retryStart = source.indexOf('const retryClassroom = useCallback(');
     const refresh = source.slice(refreshStart, retryStart);
-    expect(refresh).toContain('!isServerBackedMediaPersistence()');
+    // The guard is now a named predicate so the two backends' contract is
+    // expressed once (see dual-backend-contract.test.ts), not inline.
+    expect(refresh).toContain('asksOwnershipSidecar(isServerBackedMediaPersistence())');
     expect(refresh).toContain('retryWhileOwnershipUnresolved');
   });
 

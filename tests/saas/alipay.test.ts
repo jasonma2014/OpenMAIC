@@ -201,7 +201,7 @@ it('rejects reused provider transaction IDs without partially crediting another 
     db,
     notification(first.orderId, {
       trade_no: 'one-provider-transaction',
-      passback_params: '明课+%2F',
+      passback_params: '知序+%2F',
     }),
     config,
   );
