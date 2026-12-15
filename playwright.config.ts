@@ -40,7 +40,7 @@ export default defineConfig({
       PORT: '3002',
       ...(universityMode ? { OPENMAIC_UNIVERSITY_MODE: 'true', NEXT_PUBLIC_UNIVERSITY_MODE: 'true' } : {}),
       NEXT_PUBLIC_MAIC_EDITOR_ENABLED: 'true',
-      NEXT_PUBLIC_PI_CHAT_ENABLED: 'true',
+      // Leave Pi chat unset so the browser suite exercises the shipped default.
       NEXT_PUBLIC_COURSEWARE_REFERENCE_ENABLED: 'true',
       // Durable generation queue: the secret lets the worker script drive jobs,
       // and the stub replaces only the paid model step for the opt-in

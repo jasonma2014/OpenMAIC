@@ -12,7 +12,8 @@ vi.mock('@/lib/server/provider-config', async (original) => ({
   resolveTTSApiKey: () => 'test-key',
   resolveTTSBaseUrl: () => undefined,
 }));
-vi.mock('@/lib/audio/tts-providers', () => ({
+vi.mock('@/lib/audio/tts-providers', async (original) => ({
+  ...(await original<typeof import('@/lib/audio/tts-providers')>()),
   generateTTS: vi
     .fn()
     .mockResolvedValueOnce({ audio: Buffer.from('audio'), format: 'mp3' })
@@ -35,11 +36,10 @@ it('reports every narration processed and distinguishes provider failures', asyn
     },
   ];
   const onProgress = vi.fn();
-  await generateTTSForClassroom(scenes, 'lesson', 'http://localhost', onProgress);
+  await generateTTSForClassroom(scenes, 'lesson', 'http://localhost', undefined, onProgress);
   expect(onProgress.mock.calls.map(([item]) => item)).toEqual([
-    { completed: 0, total: 2, failed: 0 },
-    { completed: 1, total: 2, failed: 0 },
-    { completed: 2, total: 2, failed: 1 },
+    { written: 1, total: 2, failed: 0 },
+    { written: 1, total: 2, failed: 1 },
   ]);
   expect(scenes[0].actions?.[0]).toHaveProperty('audioId');
   expect(scenes[0].actions?.[1]).not.toHaveProperty('audioId');

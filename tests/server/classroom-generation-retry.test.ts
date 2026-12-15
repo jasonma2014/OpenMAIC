@@ -105,7 +105,7 @@ const slideContent = {
 };
 
 async function generateWithProgress(input: Partial<GenerateClassroomInput> = {}) {
-  const progress: Array<{ message: string }> = [];
+  const progress: Array<{ step: string; progress: number; message: string }> = [];
   const { generateClassroom } = await import('@/lib/server/classroom-generation');
   const result = await generateClassroom(
     { requirement: 'Teach retry basics', ...input },
@@ -171,7 +171,7 @@ describe('classroom scene generation retries', () => {
     mocks.releaseClassroomReservation.mockResolvedValue(undefined);
     mocks.generateMediaForClassroom.mockResolvedValue({});
     mocks.replaceMediaPlaceholders.mockImplementation(() => undefined);
-    mocks.generateTTSForClassroom.mockResolvedValue(undefined);
+    mocks.generateTTSForClassroom.mockResolvedValue({ written: 0, total: 0 });
     mocks.generateClassroomId.mockReturnValue('stagegen01');
   });
 
@@ -518,9 +518,18 @@ describe('classroom scene generation retries', () => {
       await progress?.({ completed: 2, total: 3, failed: 1 });
       return {};
     });
-    mocks.generateTTSForClassroom.mockImplementation(async (_scenes, _id, _url, progress) => {
-      await progress?.({ completed: 4, total: 6, failed: 0 });
-    });
+    mocks.generateTTSForClassroom.mockImplementation(
+      async (
+        _scenes: unknown,
+        _id: unknown,
+        _url: unknown,
+        _signal: unknown,
+        progress?: (item: { written: number; total: number; failed?: number }) => Promise<void>,
+      ) => {
+        await progress?.({ written: 4, total: 6, failed: 0 });
+        return { written: 4, total: 6 };
+      },
+    );
     const { progress } = await generateWithProgress({
       enableImageGeneration: true,
       enableTTS: true,
@@ -541,5 +550,118 @@ describe('classroom scene generation retries', () => {
         }),
       ]),
     );
+  });
+
+  it('surfaces partial TTS coverage on the classroom result', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockResolvedValue({ written: 1, total: 3 });
+
+    const { result } = await generateWithProgress({ enableTTS: true });
+
+    expect(result.ttsCoverage).toEqual({ written: 1, total: 3 });
+    expect(result.warning).toBe(
+      'TTS generation INCOMPLETE: 1 written, 2 speech actions left silent',
+    );
+  });
+
+  it('records complete TTS coverage without a warning', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockResolvedValue({ written: 4, total: 4 });
+
+    const { result } = await generateWithProgress({ enableTTS: true });
+
+    expect(result.ttsCoverage).toEqual({ written: 4, total: 4 });
+    expect(result.warning).toBeUndefined();
+  });
+
+  it('omits TTS coverage when TTS is disabled', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+
+    const disabled = await generateWithProgress({ enableTTS: false });
+    expect(disabled.result.ttsCoverage).toBeUndefined();
+    expect(disabled.result.warning).toBeUndefined();
+    expect(mocks.generateTTSForClassroom).not.toHaveBeenCalled();
+  });
+
+  it('reports skipped TTS coverage and a warning when enabled TTS writes nothing', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockResolvedValue({ written: 0, total: 2 });
+
+    const skipped = await generateWithProgress({ enableTTS: true });
+
+    expect(skipped.result.ttsCoverage).toEqual({ written: 0, total: 2 });
+    expect(skipped.result.warning).toBe(
+      'TTS generation INCOMPLETE: 0 written, 2 speech actions left silent',
+    );
+    expect(skipped.progress.some((event) => event.message === skipped.result.warning)).toBe(true);
+  });
+
+  it('does not warn when requested TTS has no narratable speech', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockResolvedValue({ written: 0, total: 0 });
+
+    const empty = await generateWithProgress({ enableTTS: true });
+
+    expect(empty.result.ttsCoverage).toEqual({ written: 0, total: 0 });
+    expect(empty.result.warning).toBeUndefined();
+  });
+
+  it('forwards TTS clip heartbeats as generating_tts progress', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockImplementation(
+      async (
+        _scenes: unknown,
+        _classroomId: unknown,
+        _baseUrl: unknown,
+        _signal: unknown,
+        onProgress?: (progress: { written: number; total: number }) => Promise<void> | void,
+      ) => {
+        await onProgress?.({ written: 1, total: 4 });
+        await onProgress?.({ written: 4, total: 4 });
+        return { written: 4, total: 4 };
+      },
+    );
+
+    const { result, progress } = await generateWithProgress({ enableTTS: true });
+
+    expect(mocks.generateTTSForClassroom.mock.calls[0]?.[4]).toEqual(expect.any(Function));
+    expect(result.ttsCoverage).toEqual({ written: 4, total: 4 });
+    expect(result.warning).toBeUndefined();
+    expect(progress).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          step: 'generating_tts',
+          progress: 94,
+          message: 'Generating TTS audio (1/4)',
+        }),
+        expect.objectContaining({
+          step: 'generating_tts',
+          progress: 97,
+          message: 'Generating TTS audio (4/4)',
+        }),
+      ]),
+    );
+  });
+
+  it('reports zero TTS coverage and a warning when the TTS phase throws', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockRejectedValue(new Error('tts down'));
+
+    const failed = await generateWithProgress({ enableTTS: true });
+
+    expect(failed.result.ttsCoverage).toEqual({ written: 0, total: 0 });
+    expect(failed.result.warning).toBe('TTS generation phase failed');
+    expect(failed.result.id).toBe('stagegen01');
+    expect(mocks.persistClassroom).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates TTS cancellation instead of recording a successful warning', async () => {
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateTTSForClassroom.mockRejectedValue(new DOMException('Aborted', 'AbortError'));
+
+    await expect(generateWithProgress({ enableTTS: true })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(mocks.persistClassroom).not.toHaveBeenCalled();
   });
 });

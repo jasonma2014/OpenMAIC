@@ -30,7 +30,7 @@ import {
   fetchSceneContent,
   generateTTSForScene,
 } from '@/lib/hooks/use-scene-generator';
-import { isAbortError } from '@openmaic/generation';
+import { isAbortError } from '@openmaic/generation/browser';
 import { FOREGROUND_SCENE_RETRY_OPTIONS } from './foreground-retry';
 import {
   loadImageMapping,
@@ -38,7 +38,7 @@ import {
   cleanupOldImages,
   storeImages,
 } from '@/lib/utils/image-storage';
-import { getCurrentModelConfig } from '@/lib/utils/model-config';
+import { getCurrentModelConfig, getStageRoutesHeaderValue } from '@/lib/utils/model-config';
 import { resolveSessionDocumentSources } from '@/lib/document/session-sources';
 import { MAX_VISION_IMAGES } from '@/lib/constants/generation';
 import {
@@ -273,15 +273,12 @@ function GenerationPreviewContent() {
     const settings = useSettingsStore.getState();
     const imageProviderConfig = settings.imageProvidersConfig?.[settings.imageProviderId];
     const videoProviderConfig = settings.videoProvidersConfig?.[settings.videoProviderId];
-    const toggles = {
+    const stageRoutesHeader = getStageRoutesHeaderValue();
+    const headers = {
       'Content-Type': 'application/json',
+      ...(stageRoutesHeader ? { 'x-model-routes': stageRoutesHeader } : {}),
       'x-image-generation-enabled': String(settings.imageGenerationEnabled ?? false),
       'x-video-generation-enabled': String(settings.videoGenerationEnabled ?? false),
-    };
-    if (saasMode)
-      return { ...toggles, 'x-class-group-id': session?.schoolLesson?.classGroupId ?? '' };
-    return {
-      ...toggles,
       'x-model': modelConfig.modelString,
       'x-api-key': modelConfig.apiKey,
       'x-base-url': modelConfig.baseUrl,
@@ -295,6 +292,9 @@ function GenerationPreviewContent() {
       'x-video-api-key': videoProviderConfig?.apiKey || '',
       'x-video-base-url': videoProviderConfig?.baseUrl || '',
     };
+    if (saasMode)
+      return { ...headers, 'x-class-group-id': session?.schoolLesson?.classGroupId ?? '' };
+    return headers;
   };
 
   const withThinkingConfig = <T extends Record<string, unknown>>(body: T) => {

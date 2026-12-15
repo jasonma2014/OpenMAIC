@@ -22,6 +22,7 @@ import { isSaasEnabled } from '@/lib/config/feature-flags';
 import { currentSaasOrgId, runWithSaasOrg } from '@/lib/saas/context';
 import { guardSaasAction, holdSaasOrg } from '@/lib/saas/guard';
 import { resolveModel } from '@/lib/server/resolve-model';
+import { parseUserStageRoutes } from '@/lib/server/model-routes';
 import type { ThinkingConfig } from '@/lib/types/provider';
 const log = createLogger('Chat API');
 
@@ -83,6 +84,9 @@ export async function POST(req: NextRequest) {
         : {
             modelString: body.model,
             stage: 'chat-adapter',
+            // Honor the classroom-interaction per-stage override the client sends in
+            // `x-model-routes`. A routed stage brings its own key and base URL; otherwise the body credentials are used (never x-* headers).
+            userRoutes: parseUserStageRoutes(req.headers.get('x-model-routes')),
             apiKey: body.apiKey,
             baseUrl: body.baseUrl,
             providerType: body.providerType,
