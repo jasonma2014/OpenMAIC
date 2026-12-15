@@ -14,7 +14,7 @@ interface Point {
   sourceRef: string;
   orderIndex?: number;
   status: 'draft' | 'approved';
-  kind: 'knowledge' | 'objective' | 'question';
+  kind: 'knowledge' | 'objective' | 'question' | 'ideological';
   standardAnswer: string;
 }
 interface Coverage {
@@ -63,6 +63,7 @@ export function CourseKnowledge() {
   const [kind, setKind] = useState<Point['kind']>('knowledge');
   const [standardAnswer, setStandardAnswer] = useState('');
   const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [ideological, setIdeological] = useState(false);
   const [fromId, setFromId] = useState('');
   const [toId, setToId] = useState('');
   const [edgeKind, setEdgeKind] = useState<Edge['kind']>('prerequisite');
@@ -147,6 +148,17 @@ export function CourseKnowledge() {
       `导入：新增 ${imported.pointsCreated} 点 / ${imported.edgesCreated} 边，跳过 ${imported.pointsSkipped} 点 / ${imported.edgesSkipped} 边`,
     );
   };
+
+  const KIND_LABELS_NODE = {
+    objective: '目标',
+    question: '问题',
+    ideological: '思政',
+  } as const;
+  const KIND_BADGES_NODE = {
+    objective: 'rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700',
+    question: 'rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700',
+    ideological: 'rounded-full bg-teal-50 px-2 py-0.5 text-xs text-teal-700',
+  } as const;
 
   return (
     <section className="space-y-4 rounded-xl border p-4">
@@ -240,6 +252,7 @@ export function CourseKnowledge() {
               <option value="knowledge">知识点</option>
               <option value="objective">教学目标</option>
               <option value="question">问题</option>
+              <option value="ideological">思政点</option>
             </select>
             <button
               type="submit"
@@ -254,8 +267,16 @@ export function CourseKnowledge() {
             <summary className="cursor-pointer text-sm">从资料抽取知识点（AI）</summary>
             <p className="mt-2 text-xs text-muted-foreground">
               粘贴课程资料的文字。抽取结果一律落为草稿，同名知识点会跳过，最多 30 个知识点、60
-              条关系；知识点按资料里的教学顺序排列。
+              条关系；知识点按资料里的教学顺序排列。AI 生成初稿，未经审核不构成教学承诺。
             </p>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={ideological}
+                onChange={(event) => setIdeological(event.target.checked)}
+              />
+              提炼思政元素（科学精神、工程伦理、家国情怀等，逐条标注资料出处）
+            </label>
             <textarea
               aria-label="用于抽取知识点的资料"
               className="mt-2 h-32 w-full rounded-lg border px-3 py-2 text-sm"
@@ -274,6 +295,7 @@ export function CourseKnowledge() {
                       action: 'knowledge-extract',
                       courseId,
                       text: material,
+                      kind: ideological ? 'ideological' : 'knowledge',
                     });
                     const skipped = Number(body.skipped ?? 0);
                     setExtractNote(
@@ -431,20 +453,17 @@ export function CourseKnowledge() {
 
           {points.some((point) => point.kind !== 'knowledge') ? (
             <div className="rounded-lg border p-3">
-              <p className="text-sm font-medium">目标与问题</p>
+              <p className="text-sm font-medium">目标、问题与思政点</p>
               <ul className="mt-2 space-y-2 text-sm">
                 {points
-                  .filter((point) => point.kind !== 'knowledge')
+                  .filter(
+                    (point): point is Point & { kind: 'objective' | 'question' | 'ideological' } =>
+                      point.kind !== 'knowledge',
+                  )
                   .map((point) => (
                     <li key={point.id} className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={
-                          point.kind === 'objective'
-                            ? 'rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700'
-                            : 'rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700'
-                        }
-                      >
-                        {point.kind === 'objective' ? '目标' : '问题'}
+                      <span className={KIND_BADGES_NODE[point.kind]}>
+                        {KIND_LABELS_NODE[point.kind]}
                       </span>
                       <span>{point.title}</span>
                       <span
@@ -484,6 +503,11 @@ export function CourseKnowledge() {
                       >
                         删除
                       </button>
+                      {point.kind === 'ideological' && point.sourceRef ? (
+                        <p className="w-full text-xs text-muted-foreground">
+                          映射来源：{point.sourceRef}
+                        </p>
+                      ) : null}
                       {point.kind === 'question' && point.standardAnswer ? (
                         <p className="w-full text-xs text-muted-foreground">
                           标准答案：{point.standardAnswer}

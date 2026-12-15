@@ -342,7 +342,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                             {course.lessons.map((lesson) => (
                               <Link
                                 key={lesson.stageId}
-                                href={`/classroom/${lesson.stageId}`}
+                                href={`/classroom/${lesson.stageId}?offeringId=${encodeURIComponent(course.offeringId)}`}
                                 className="rounded-lg border px-3 py-1 text-sm"
                               >
                                 {lesson.order}. {lesson.title}
@@ -356,7 +356,10 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                 )}
               </section>
             ) : null}
-            {view === 'home' && desk.role === 'student' && desk.orgId && !isUniversityModePublic() ? (
+            {view === 'home' &&
+            desk.role === 'student' &&
+            desk.orgId &&
+            !isUniversityModePublic() ? (
               <form
                 className="grid max-w-xl gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-[1fr_auto]"
                 onSubmit={(event) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { requestQuiz, type ActiveQuizRound } from '@/components/saas/inline-quiz-client';
 import {
   forwardRef,
   useCallback,
@@ -285,6 +286,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     }, [selectedAgentIds]);
 
     const engineRef = useRef<PlaybackEngine | null>(null);
+    const activeQuizRound = useRef<ActiveQuizRound | null>(null);
+    const quizClosingForNavigation = useRef(false);
     const audioPlayerRef = useRef(createAudioPlayer());
     const chatAreaRef = useRef<ChatAreaRef>(null);
     const lectureSessionIdRef = useRef<string | null>(null);
@@ -903,7 +906,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             if (autoPlayLecture) {
               setTimeout(() => {
                 const stageState = useStageStore.getState();
-                if (!useSettingsStore.getState().autoPlayLecture) return;
+                if (!useSettingsStore.getState().autoPlayLecture || activeQuizRound.current) return;
                 const allScenes = stageState.scenes;
                 const curId = stageState.currentSceneId;
                 const idx = allScenes.findIndex((s) => s.id === curId);
@@ -1106,10 +1109,30 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
      */
     const gatedSceneSwitch = useCallback(
       async (targetSceneId: string): Promise<boolean> => {
+        if (quizClosingForNavigation.current) return false;
         const requestId = ++sceneSwitchRequestRef.current;
         if (targetSceneId === currentSceneId) {
           setPendingSceneId(null);
           return false;
+        }
+        const round = activeQuizRound.current;
+        if (round) {
+          if (!window.confirm('当前班级正在答题。收题并翻页？')) return false;
+          quizClosingForNavigation.current = true;
+          try {
+            await requestQuiz({
+              action: 'transition',
+              operation: 'close',
+              roundId: round.id,
+              version: round.version,
+            });
+            activeQuizRound.current = null;
+          } catch (failure) {
+            window.alert(failure instanceof Error ? failure.message : '收题失败，请重试。');
+            return false;
+          } finally {
+            quizClosingForNavigation.current = false;
+          }
         }
         if (isTopicActive) {
           setPendingSceneId(targetSceneId);
@@ -1149,7 +1172,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // play/pause toggle
     const handlePlayPause = useCallback(async () => {
       const engine = engineRef.current;
-      if (!engine) return;
+      if (!engine || activeQuizRound.current) return;
 
       const mode = engine.getMode();
       if (mode === 'playing' || mode === 'live') {
@@ -1172,13 +1195,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         const chatArea = chatAreaRef.current;
         if (currentScene && chatArea) {
           const sessionId = await chatArea.startLecture(currentScene.id);
-          if (engineRef.current !== engine) {
+          if (engineRef.current !== engine || activeQuizRound.current) {
             await chatArea.endSession(sessionId);
             return;
           }
           lectureSessionIdRef.current = sessionId;
         }
-        if (engineRef.current !== engine) return;
+        if (engineRef.current !== engine || activeQuizRound.current) return;
         if (wasCompleted) {
           // Restart from beginning (user clicked restart after completion)
           lectureActionCounterRef.current = 0;
@@ -1189,6 +1212,22 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         }
       }
     }, [playbackCompleted, currentScene, saveSceneResumePosition]);
+
+    const onActiveQuizRoundChange = useCallback(
+      (round: ActiveQuizRound | null) => {
+        activeQuizRound.current = round;
+        if (!round) return;
+        const engine = engineRef.current;
+        const engineMode = engine?.getMode();
+        if (engineMode !== 'playing' && engineMode !== 'live') return;
+        saveSceneResumePosition(currentScene?.id, currentPlaybackActionIndexRef.current);
+        engine?.pause();
+        if (lectureSessionIdRef.current) {
+          chatAreaRef.current?.pauseBuffer(lectureSessionIdRef.current);
+        }
+      },
+      [currentScene?.id, saveSceneResumePosition],
+    );
 
     // get scene information
     const isPendingScene = currentSceneId === PENDING_SCENE_ID;
@@ -1645,6 +1684,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             suppressHydrationWarning
           >
             <CanvasArea
+              onActiveQuizRoundChange={onActiveQuizRoundChange}
               currentScene={currentScene}
               currentSceneIndex={currentSceneIndex}
               scenesCount={totalScenesCount}

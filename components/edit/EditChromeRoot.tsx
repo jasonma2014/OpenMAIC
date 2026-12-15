@@ -5,7 +5,8 @@ import { EditShell } from '@/components/edit/EditShell';
 import { SlideNavRail } from '@/components/edit/SlideNavRail';
 import { EditDock } from '@/components/edit/EditDock/EditDock';
 import { HeaderControls } from '@/components/stage/header-controls';
-import { isMaicEditorEnabled } from '@/lib/config/feature-flags';
+import { InlineQuizDraftEditor } from '@/components/saas/inline-quiz-teacher';
+import { isUniversityModePublic, isMaicEditorEnabled } from '@/lib/config/feature-flags';
 import { preloadEditor } from '@/lib/edit/preload-editor';
 import { sceneEditorRegistry } from '@/lib/edit/scene-editor-registry';
 import { getScenePagerState } from '@/lib/edit/scene-pager';
@@ -107,15 +108,28 @@ export function EditChromeRoot({ scene, isEditable, onToggleEditMode }: EditChro
     />
   );
 
+  const canAuthorInlineQuiz = isEditable && scene.type === 'slide' && isUniversityModePublic();
+  const bottomRail =
+    timelineEnabled || canAuthorInlineQuiz ? (
+      <>
+        {canAuthorInlineQuiz && (
+          <details
+            key={scene.id}
+            className="max-h-[40vh] overflow-auto border-t bg-background px-4 py-2"
+          >
+            <summary className="cursor-pointer text-sm font-medium">本页互动题</summary>
+            <InlineQuizDraftEditor stageId={scene.stageId} sceneId={scene.id} />
+          </details>
+        )}
+        {timelineEnabled && <EditDock sceneId={scene.id} sceneType={scene.type} pager={pager} />}
+      </>
+    ) : undefined;
+
   return (
     <EditShell
       scene={scene}
       leftRail={<SlideNavRail />}
-      bottomRail={
-        timelineEnabled ? (
-          <EditDock sceneId={scene.id} sceneType={scene.type} pager={pager} />
-        ) : undefined
-      }
+      bottomRail={bottomRail}
       commandTrailing={headerControls}
       // The pager normally lives in the dock's global edit bar (handed to `EditDock`
       // above). Only a scene type that gets no dock at all keeps the floating

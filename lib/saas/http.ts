@@ -444,6 +444,7 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
             {
               courseId: record.courseId,
               text: record.text,
+              kind: record.kind,
               generate: createKnowledgeGenerator(),
             },
           ),

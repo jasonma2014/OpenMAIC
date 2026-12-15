@@ -243,12 +243,12 @@ CREATE TABLE IF NOT EXISTS saas_knowledge_points (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- U06-d: one node table, three node kinds. Objectives and questions live in
--- the same graph so a covers/related edge can tie them to knowledge points
--- without a second join table. standard_answer only matters on a question
--- and is snapshotted into every self-assessment at answer time.
-ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'knowledge'
-  CHECK (kind IN ('knowledge', 'objective', 'question'));
+-- U06-d/U06-e: one node table, four node kinds. Objectives, questions and
+-- ideological elements live in the same graph so a covers/related edge can
+-- tie them to knowledge points without a second join table. standard_answer
+-- only matters on a question and is snapshotted into every self-assessment
+-- at answer time.
+ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'knowledge';
 ALTER TABLE saas_knowledge_points ADD COLUMN IF NOT EXISTS standard_answer text NOT NULL DEFAULT '';
 
 -- U06-b: display order within the course. This is presentation, not pedagogy:
@@ -424,6 +424,70 @@ ALTER TABLE saas_memberships ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL D
 ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS offering_id text NOT NULL DEFAULT '';
 ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS is_preview boolean NOT NULL DEFAULT false;
 ALTER TABLE saas_quiz_submissions ADD COLUMN IF NOT EXISTS data_origin text NOT NULL DEFAULT 'formal';
+
+-- U20: Live rounds retain their own question and audience snapshots.
+CREATE TABLE IF NOT EXISTS saas_inline_questions (
+  stage_id text NOT NULL REFERENCES saas_lessons(stage_id) ON DELETE CASCADE,
+  scene_id text NOT NULL,
+  revision integer NOT NULL CHECK (revision > 0),
+  page_version text NOT NULL,
+  question jsonb NOT NULL,
+  updated_by text NOT NULL REFERENCES saas_users(id),
+  PRIMARY KEY (stage_id, scene_id)
+);
+
+ALTER TABLE saas_inline_questions ALTER COLUMN question DROP NOT NULL;
+
+CREATE TABLE IF NOT EXISTS saas_inline_rounds (
+  id text PRIMARY KEY,
+  offering_id text NOT NULL REFERENCES saas_offerings(id),
+  stage_id text NOT NULL REFERENCES saas_lessons(stage_id),
+  scene_id text NOT NULL,
+  question_revision integer NOT NULL,
+  page_version text NOT NULL,
+  question jsonb NOT NULL,
+  opened_by text NOT NULL REFERENCES saas_users(id),
+  request_id text NOT NULL,
+  origin text NOT NULL CHECK (origin IN ('formal', 'test_student')),
+  status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'REVEALED', 'VOID')),
+  version integer NOT NULL DEFAULT 1,
+  opened_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  deadline timestamptz NOT NULL DEFAULT (clock_timestamp() + interval '30 minutes'),
+  closed_at timestamptz,
+  revealed_at timestamptz,
+  void_reason text,
+  UNIQUE (offering_id, opened_by, request_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS saas_inline_one_open_round
+  ON saas_inline_rounds(offering_id) WHERE status = 'OPEN';
+
+CREATE TABLE IF NOT EXISTS saas_inline_audience (
+  round_id text NOT NULL REFERENCES saas_inline_rounds(id) ON DELETE CASCADE,
+  student_id text NOT NULL REFERENCES saas_users(id),
+  enrollment_created_at timestamptz NOT NULL,
+  PRIMARY KEY (round_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS saas_inline_submissions (
+  round_id text NOT NULL,
+  student_id text NOT NULL,
+  option_id text NOT NULL,
+  correct boolean NOT NULL,
+  receipt_id text NOT NULL UNIQUE,
+  submitted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (round_id, student_id),
+  FOREIGN KEY (round_id, student_id) REFERENCES saas_inline_audience(round_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS saas_inline_round_events (
+  round_id text NOT NULL REFERENCES saas_inline_rounds(id) ON DELETE CASCADE,
+  version integer NOT NULL,
+  actor_id text REFERENCES saas_users(id),
+  status text NOT NULL CHECK (status IN ('OPEN', 'CLOSED', 'REVEALED', 'VOID')),
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (round_id, version)
+);
 UPDATE saas_attendance a
 SET offering_id = l.offering_id
 FROM saas_lessons l
@@ -462,6 +526,25 @@ DO $$ BEGIN
     ALTER TABLE saas_knowledge_edges DROP CONSTRAINT IF EXISTS saas_knowledge_edges_kind_check;
     ALTER TABLE saas_knowledge_edges ADD CONSTRAINT saas_knowledge_edges_kind_chk
       CHECK (kind IN ('prerequisite', 'contains', 'related', 'covers'));
+  END IF;
+END $$;
+`;
+
+/**
+ * U06-e: widen the node-kind CHECK to include ideological elements. The kind
+ * column itself is added without an inline CHECK so this named constraint is
+ * the single source of truth; both fresh installs and older databases end up
+ * here. Written as its own export because SAAS_SCHEMA_SQL is split on
+ * semicolons before execution.
+ */
+export const KNOWLEDGE_NODE_KIND_MIGRATION = `
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'saas_knowledge_points_kind_chk'
+  ) THEN
+    ALTER TABLE saas_knowledge_points DROP CONSTRAINT IF EXISTS saas_knowledge_points_kind_check;
+    ALTER TABLE saas_knowledge_points ADD CONSTRAINT saas_knowledge_points_kind_chk
+      CHECK (kind IN ('knowledge', 'objective', 'question', 'ideological'));
   END IF;
 END $$;
 `;

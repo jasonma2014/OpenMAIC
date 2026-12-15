@@ -1,7 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { SaasRole } from '@/lib/saas/roles';
-import { SAAS_SCHEMA_SQL, KNOWLEDGE_EDGE_KIND_MIGRATION } from '@/lib/saas/schema';
+import {
+  SAAS_SCHEMA_SQL,
+  KNOWLEDGE_EDGE_KIND_MIGRATION,
+  KNOWLEDGE_NODE_KIND_MIGRATION,
+} from '@/lib/saas/schema';
 
 import { SAAS_SESSION_MAX_AGE_SECONDS } from './cookie';
 import { ensureAuditSchema } from './audit';
@@ -119,6 +123,7 @@ export async function ensureSaasSchema(db: SaasDb): Promise<void> {
     await ensureEnrollmentSourceCheck(tx);
     await ensureAuditSchema(tx);
     await tx.query(KNOWLEDGE_EDGE_KIND_MIGRATION);
+    await tx.query(KNOWLEDGE_NODE_KIND_MIGRATION);
   });
 }
 

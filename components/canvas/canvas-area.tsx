@@ -1,6 +1,12 @@
 'use client';
 
 import { useCallback, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useStageStore } from '@/lib/store';
+import { isUniversityModePublic } from '@/lib/config/feature-flags';
+import type { ActiveQuizRound } from '@/components/saas/inline-quiz-client';
+import { InlineQuizTeacher } from '@/components/saas/inline-quiz-teacher';
+import { InlineQuizStudent } from '@/components/saas/inline-quiz-student';
 import { motion, AnimatePresence } from 'motion/react';
 import { Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -18,6 +24,7 @@ import type { PPTElement } from '@openmaic/dsl';
 import { SlideElementPickOverlay } from '@/components/canvas/slide-element-pick-overlay';
 
 interface CanvasAreaProps extends CanvasToolbarProps {
+  readonly onActiveQuizRoundChange: (round: ActiveQuizRound | null) => void;
   readonly currentScene: Scene | null;
   readonly mode: StageMode;
   readonly hideToolbar?: boolean;
@@ -31,6 +38,7 @@ interface CanvasAreaProps extends CanvasToolbarProps {
 }
 
 export function CanvasArea({
+  onActiveQuizRoundChange,
   currentScene,
   currentSceneIndex,
   scenesCount,
@@ -63,6 +71,9 @@ export function CanvasArea({
   onCancelElementPick,
 }: CanvasAreaProps) {
   const { t } = useI18n();
+  const offeringId = useSearchParams().get('offeringId');
+  const isOwner = useStageStore((store) => store.isOwner);
+  const navigateToScene = useStageStore((store) => store.setCurrentSceneId);
   const inWorkbenchPanel = useInWorkbenchPanel();
   const showControls = mode === 'playback' && !whiteboardOpen;
   const showPlayHint =
@@ -269,6 +280,30 @@ export function CanvasArea({
           </AnimatePresence>
         </StageViewport>
       </div>
+
+      {mode === 'playback' && offeringId && currentScene && !whiteboardOpen && (
+        <InlineQuizStudent
+          key={`${currentScene.stageId}:${offeringId}`}
+          offeringId={offeringId}
+          stageId={currentScene.stageId}
+          sceneId={currentScene.id}
+          onNavigate={navigateToScene}
+        />
+      )}
+
+      {isUniversityModePublic() &&
+        isOwner &&
+        mode === 'playback' &&
+        currentScene?.type === 'slide' &&
+        !whiteboardOpen && (
+          <InlineQuizTeacher
+            key={currentScene.stageId}
+            stageId={currentScene.stageId}
+            sceneId={currentScene.id}
+            onActiveRoundChange={onActiveQuizRoundChange}
+            navigate={navigateToScene}
+          />
+        )}
 
       {/* ── Canvas Toolbar — in document flow, only when not merged into roundtable ── */}
       {!hideToolbar && (

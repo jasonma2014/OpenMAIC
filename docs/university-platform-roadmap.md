@@ -1,6 +1,6 @@
 # 高校智慧课程平台改造与进度
 
-最后更新：2026-12-01（北京时间）
+最后更新：2026-12-15（北京时间）
 用途：本项目高校版改造的唯一进度清单。后续相关实现、修复、测试及范围调整必须同步更新本文。
 当前阶段：首阶段实施中（U01 已完成，U02 待验证，U03 进行中）。2026-11-27 因成都信息工程大学 14 项清单，学生端由“后续阶段”提前纳入范围（U16、U17）。
 
@@ -80,6 +80,8 @@ pnpm exec vitest run tests/saas/generation-jobs.test.ts tests/saas/learning-resu
 | --- | --- | --- | --- |
 | [常州大学，2026-11-16](https://zb.cczu.edu.cn/2026/1116/c21649a425754/page.htm) | 标包 1 含 21 门课程图谱、AI 助教、AI 工作台升级及另外 2 门摄制；标包 2 含 7 门研究生课程摄制、升级与运行 | U03–U09、U12 | 不能只响应标包中的软件部分；公告禁止联合体、转包分包 |
 | [江苏海洋大学，2026-11-20](https://zbb.jou.edu.cn/ztbbgs/zbggfwl/20261120/5824.html) | 4 门课程，视频、岗位/知识图谱、PPT、教案、题库、知识库、助教、批改及运行；总预算 36 万元 | U03–U12 | 公开公告并非完整参数；终身运维的边界及算力成本需澄清 |
+| [黄河水利职业技术大学，2026-12-14](https://www.365trade.com.cn/zfwzb/AEgbwHv3T9o.jhtml) | 公告第一部分 5.1 提出“在课件内直接互动答题” | U20-a～c | 尚未取得完整磋商文件，网页同页交互的认可口径、自研证明及演示细则待核 |
+| [山东医药大学，2026-12-08](https://ggzyjyzx.shandong.gov.cn/art/2026/12/8/art_209868_11616353.html) | 包一文件第 24、26 页要求 PPT 互动设计与推荐页码、独立题页、编辑发班及 AI 错因分析 | U20-b、d | 网页演示不能证明 PPT 内操作可验收，指定软件和演示环境待核 |
 | [云南农业大学，2026-11-20](https://zcw.ynau.edu.cn/fwcg/89.chtml) | 16 门课程，三类图谱、四类定制智能体、实训评价、平台对接；60 天交付、三年质保及免费上门服务 | U03–U09、U11–U12 | 多智能体演示不等于符合实训要求；公告禁止转包分包 |
 | [郑州铁路职业技术大学，2026-11-22](https://cggl.zzrvtc.edu.cn/cgggfw/1682.chtml) | 包 1 为智慧课程与实践智能体；包 2 为知识库、模型 API、知识整理及部署运维，限价 9.9 万元；30 天供货、三年质保 | U02、U04–U05、U10–U12 | “垂域大模型”是否要求训练、硬件或特定部署，须查看文件 |
 | [河北机电职业技术学院，2026-11-23](https://www.hbjd.edu.cn/info/1711/125401.htm) | 智慧课程平台，总限价 18 万元，30 个工作日交付；具体需求在磋商文件 | 待获得文件后映射 | 暂不将标题推断为任何具体功能或已满足的参数 |
@@ -212,7 +214,7 @@ P0：试点前的基础与正确性；P1：首版课程闭环；P2：按已确�
 | U03 | P0 | 高校组织、课程与教师预览权限模型 | 进行中 | 无 | 2026-11-26 | 课程/章节/团队/开课/选课、教师预览与预览数据排除、学生公开入口开关已落地；桌面 E2E 和截图见 6.U03。高校模式浏览器验证、课程版本、预览问答统计验证待做 |
 | U04 | P1 | 持久化课程知识库 | 待开始 | U03 | 2026-11-26 | 有入库和分块基础；业务接入、持久化检索待做 |
 | U05 | P1 | 有出处的课程助教 | 待开始 | U04 | 2026-11-27 | 已有聊天；检索、引用及拒答闭环待做。按 14 项清单扩展：资料查找、助教管理配置、应用调用清单、50 题评测集，见 `docs/university-platform-plan.md` |
-| U06 | P1 | 可编辑课程图谱 | 进行中 | U03、U04 | 2026-11-27 | **U06-a 已完成**（实体/关系/审核/顺序/合并+环检测/课件映射，映射 UI 未做）。**U06-b 大部完成**（界面+AI 抽取+真模型验收；确认率记录与批量合并未做）。**U06-c 部分**（知识点↔课件关联+图谱导入导出；题目关联待 U07-a，课件页/视频未做，映射写侧 UI 未做）。**U06-d 部分**（目标/问题节点、covers 边与方向校验、覆盖与缺口统计、自评记录带 data_origin 与标准答案快照、API+界面面板；**自评无学生界面**，covers 边无 UI 入口，问题组层级无 UI）。**U06-e/f/g 未开始**。见 `docs/university-platform-plan.md` 与 6.U06 |
+| U06 | P1 | 可编辑课程图谱 | 进行中 | U03、U04 | 2026-11-27 | **U06-a 已完成**（实体/关系/审核/顺序/合并+环检测/课件映射，映射 UI 未做）。**U06-b 大部完成**（界面+AI 抽取+真模型验收；确认率记录与批量合并未做）。**U06-c 部分**（知识点↔课件关联+图谱导入导出；题目关联待 U07-a，课件页/视频未做，映射写侧 UI 未做）。**U06-d 部分**（目标/问题节点、covers、覆盖缺口、自评记录；自评无学生界面，covers 无 UI 入口）。**U06-e 基础完成**（思政节点+AI 候选落草稿+审核审计+免责声明；covers 关联与页面级审核记录展示未做）。**U06-f/g 未开始**。见 `docs/university-platform-plan.md` 与 6.U06 |
 | U07 | P1 | 独立题库与评分复核 | 待开始 | U01、U03 | 2026-11-27 | 有课堂测验；独立题库及量规待做。按 14 项清单扩展为 U07-a～U07-d：题库与组卷、填空题、评分标准与 AI 建议分、作文批阅，见 `docs/university-platform-plan.md` |
 | U08 | P1 | 教师审核与课程版本发布 | 待开始 | U03 | 2026-11-26 | 有发布基础；审核和不可变版本待做 |
 | U09 | P1 | 课程建设与验收材料导出 | 待开始 | U03、U07、U08 | 2026-11-26 | 首版导出建设成果及明确标注的预览证据；正式学情与成绩统计后置 |
@@ -225,6 +227,7 @@ P0：试点前的基础与正确性；P1：首版课程闭环；P2：按已确�
 | U17 | P1 | 知识点学情与个性化推荐 | 待开始 | U16、U06-a、U07-a | 2026-11-27 | U17-a 错题与掌握度、U17-b 推题、U17-c 学情分析助手；无任何现有实现，须待 U16 产出正式数据后验收 |
 | U18 | P2 | 多语言文案审校与教育术语统一 | 待开始 | 无（随具体学校启用的语言触发） | 2026-11-27 | 2026-11-27 已补齐 `check:i18n-keys` 对齐，但译法未经母语审校；启用某语言前必须完成该语言审校，详见 6.U18 |
 | U19 | P2 | 知序品牌重定位、Logo 与产品介绍 | 进行中 | 依据 U03–U09、U14–U17 实际交付边界编写文案 | 2026-12-01 | 用户已确认新名称“知序”，并要求全部替换。2026-12-01 已完成代码侧品牌替换与首版视觉资产：品牌配置、标题与描述、学校工作台页头、12 语言品牌文案、支付宝订单标题、测试与 E2E 断言均已改为“知序”；新增 `public/zhixu-mark.svg`、`public/logo-horizontal.png`、`app/icon.svg`、`app/favicon.ico`、`app/apple-icon.png`；主色 token 改为深靛蓝并补 `--brand-ink` 深色模式色。剩余：用户确认 Logo/宣传语/介绍、同名与商标/域名核查、全应用紫色装饰清理、学校工作台与编辑器真实路径验收。范围与验收见 6.U19 |
+| U20 | P1 | [课件内互动答题](./university-inline-quiz-prd.md) | 进行中 | U01、U03、U16，后续对接 U07 | 2026-12-15 | 题目校验、轮次状态转换、答案披露与统计规则已实现，4 项单元测试通过。新增题目保存、分班开轮和快照持久化，数据库集成测试通过。提交回执、截止、收题、公布及作废的数据库集成用例通过。课堂 HTTP 接口及服务端课件页版本校验已接入。学生课件播放器已接入按班查题、同页提交及反馈，丢响应时先核本人回执。教师播放页已接入编辑、试答、分班发题、轮次管理、自动截止倒计时、公布后答案与解析及完整统计，编辑答案区默认折叠。备课编辑器已接入本页题目及试答。已接入答题期间的讲解暂停、自动翻页拦截和收题后手动恢复。两班真实浏览器核心流程、页排序后乙班重发、两班隔离、历史/测试隔离与并发验证通过；完整 AC 矩阵（真实音频续播、整课重生成浏览器路径）、按校开关及校方 PPT 实机仍待完成 |
 
 U13 家长手机号注册、监护授权与未成年人保护为已撤回的设计草案，未进入实现。编号保留在变更日志中。
 
@@ -395,6 +398,9 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 - U06-d 实现一（2026-11-30）：目标与问题节点、覆盖与缺口、自评记录。①节点表增 `kind`（knowledge/objective/question，默认 knowledge）与 `standard_answer`；边表增 `covers`（CHECK 迁移走单独导出的 `KNOWLEDGE_EDGE_KIND_MIGRATION`，因为 `SAAS_SCHEMA_SQL` 按分号切分不能内嵌 DO 块）。②`createKnowledgePoint`/`updateKnowledgePoint` 支持 kind 与标准答案；`addKnowledgeEdge` 校验 covers 只能从目标/问题指向知识点（豁免环检测）；合并限制同类型。③`courseCoverage`：按已审核节点算每个目标覆盖的知识点与全课程缺口。④新表 `saas_question_self_assessments`：自评（answer + rating 三档 + standard_answer 快照 + data_origin），学生只有在册且问题已审核才可自评（不用 manageableCourse），教师预览任意可评；`submitSelfAssessment`/`listSelfAssessments` + 动作 `question-assess`/`question-assessments`。⑤UI：添加表单加节点类型选择与标准答案输入，列表分知识点/目标与问题两区，新增「教学目标覆盖」面板（含缺口提示）。导出导入带 kind 与 standardAnswer。
 - U06-d 验证（2026-11-30）：`tests/saas` 38 文件 170 项通过（新增 covers 方向校验、覆盖统计只认已审核、自评 data_origin、标准答案快照不被后续编辑重写、未在册学生拒绝、未审核问题拒绝、非法 rating 拒绝）；全量 102 文件 970 项通过；`MINGKE_SCHOOL_E2E=true` mingke-school 1 项通过（1.2m，API 审核目标后覆盖面板出现）；截图 `docs/evidence/u06d-objective-question.png` 已人工查看（目标/问题分列、标准答案、缺口提示）。
 - U06-d 剩余：**自评没有学生界面**（领域层+动作已通，学生在课堂内如何触发自评待设计）；问题组→子问题的层级（question→question contains）领域层允许但无 UI；目标↔知识点的 covers 边没有界面入口（只能 API/导入建立），覆盖面板只读；「学生提交答案后与标准答案对比自评」的完整学生流程未做。
+- U06-e 实现一（2026-11-30）：思政图谱基础。①节点 kind 增 `ideological`（node kind CHECK 做成命名约束迁移 `KNOWLEDGE_NODE_KIND_MIGRATION`，kind 列本身不再带 inline CHECK）。②`buildIdeologicalPrompt`：思政元素提炼提示词（科学精神/工程伦理/家国情怀等，summary 说明如何与资料自然结合，sourceRef 作映射锚点，无依据不编造）；`extractKnowledgePoints` 接受 kind 参数，思政候选同样全部落草稿；替身按 prompt 特征响应思政模式。③审核审计：`updateKnowledgePoint` 把 draft→approved 写 `knowledge.review`（审计只记一次，重复审核不重复记录），audit CHECK 迁移改为**内容感知**（约束存在但不含新 action 时也替换——修复了复用旧 dev server 时旧 5 值约束拒绝新审计导致审核 500 的真 bug）。④UI：节点类型下拉加思政点，抽取面板加“提炼思政元素”勾选与免责声明“AI 生成初稿，未经审核不构成教学承诺”，目标区改名“目标、问题与思政点”并展示思政徽章与映射来源。
+- U06-e 验证（2026-11-30）：`tests/saas` 38 文件 172 项通过（新增思政抽取落草稿+prompt 特征、审核审计含防重、未知 kind 降级）；全量 102 文件 972 项通过；`MINGKE_SCHOOL_E2E=true` mingke-school 1 项通过（1.1m）；`student-invite` 1 项通过（51.3s，验证新表清理顺序）；截图 `docs/evidence/u06e-ideological.png` 已人工查看（思政勾选、思政徽章+草稿+映射来源、免责声明）。
+- U06-e 剩余：思政点与知识点的 covers 关联无 UI 入口（只能 API/导入）；审核记录目前只在审计表（管理员可见），知识点页面上“审核人、时间”未直接展示；思政统计未做。
 - 详细验收、估时与依赖见 `docs/university-platform-plan.md`。
 
 ### U15 文献阅读工作台
@@ -506,6 +512,16 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 - 证据：完成真实桌面端用户路径走查并记录命令/人工步骤、结果、限制及 `docs/evidence/u19-*.png` 截图；文案与资产静态检查不能替代端到端验收。
 - 当前验证（2026-12-01）：`pnpm exec vitest run tests/lib/brand tests/pbl/v2/assets.test.ts tests/saas/alipay.test.ts` 3 文件 10 项通过；`node scripts/check-i18n-keys.mjs` 通过；变更文件 `eslint` 0 error；本地 `next dev` 下首页浅色/深色实拍 `docs/evidence/u19-home-light.png`、`u19-home-dark.png`，标题与页头为“知序”、无控制台错误。未覆盖学校工作台、登录/注册、编辑器与导出路径；未做同名/商标/域名核查。U19 保持“进行中”。
 
+### U20 课件内互动答题
+
+详见 [课件内互动答题产品需求文档](./university-inline-quiz-prd.md)。本清单统一维护实施进度，需求调整同步回写详细文档。
+
+- U20-a 备课与预览。题目绑定稳定课件页标识，可编辑并在原页试答。改页、复制、删除和重新生成不得静默错绑。
+- U20-b 课堂发题。授权教师向指定开课发题，在册学生原页提交，服务端按轮次判分、去重和截止。教师控制收题、公布与继续讲解。
+- U20-c 结果与试点。分开正式、预览和测试数据，验证统计、断线恢复、答案隔离与班级权限。先做 3 页 2 题 2 班验证，再按详细文档补齐试点条件。
+- U20-d PPT/WPS 专项候选。2026-12-15 用户确认 PowerPoint 实机不作为目标，只需支持 WPS；需按 WPS 加载项能力适配并验证推荐页码、独立题页、演示内编辑发题和 AI 错因分析，单独判断可交付程度。现有 Office.js 任务窗格尚未在 WPS 验证，不能视为已支持 WPS。
+- 验收按详细文档的 AC 编号留存真实桌面端证据和 `docs/evidence/u20-*.png`。原型、正式试点与 PPT 专项分别记录，不以原型代替验收。
+
 ## 7. 分阶段推进与商业验证
 
 不把多校所有条款累加成首版。每阶段依据实际效果决定下一阶段投入，排期在细化设计后更新。
@@ -568,6 +584,7 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 | 2026-11-30 | U06-b 顺序 | 知识点增加 `order_index`：手工新增取 `max+1`、AI 抽取按模型数组顺序取 `max+1..max+n`、列表改按 `order_index, created_at, id` 排序；`buildKnowledgePrompt` 要求按教学顺序输出；界面显示“顺序 n”。起因是同一事务内 `created_at` 相同会让排序退化为随机 UUID 导致测试失败 | `pnpm exec vitest run tests/saas/knowledge.test.ts tests/saas/knowledge-extract.test.ts tests/saas/knowledge-extract-db.test.ts`：12 项通过（原排序用例转绿）；`tests/saas` 全量 37 文件 156 项通过 | 存量行 `order_index` 为 0，仍按 `created_at` 排；顺序只是展示序，不代表先修关系；未做旧库回填演练 |
 | 2026-11-30 | U06-b 抽取 | AI 抽取接通：`knowledge-extract.ts`（解析/提示词/落草稿）、`knowledge-generator.ts`（默认生成器走 stage `knowledge-extract`，替身开关 `MINGKE_KNOWLEDGE_STUB`/`SAAS_GENERATION_STUB`）、`http.ts` 的 `knowledge-extract` 动作、`course-knowledge.tsx` 抽取面板；顺带修掉 `schema.ts` SQL 注释里反引号提前闭合模板字符串导致的语法错误 | `tests/saas` + `tests/server/model-routes.test.ts`：39 文件 190 项通过（新增 5 项）；`MINGKE_SCHOOL_E2E=true` 跑 mingke-school.spec.ts 1 项通过（1.4m）；截图 `docs/evidence/u06b-knowledge-extract.png` 已人工查看；变更文件 `eslint --max-warnings=0` 通过；`tsc --noEmit` 仅两处历史错误 | 未用真实模型验收；无来源定位/合并/导入导出；`knowledge-extract` stage 未写进部署文档 |
 | 2026-11-30 | U06-b 真实模型 | 新增本地验证资料 `docs/fixtures/webgis/`（维基《地图投影》+《地理信息系统》，19345 字符，附来源与许可）与可重复运行的验收脚本 `scripts/knowledge-extract-live.mts`（真实模型 + PGlite 一次性库，产物 JSON 落 evidence） | `pnpm exec tsx scripts/knowledge-extract-live.mts docs/fixtures/webgis/webgis-lecture.txt` 两次成功（13.8s/30点/34边，17.0s/30点/57边）；结果见 `docs/evidence/u06b-live-extraction.json`；`tsc --noEmit` 仅两处历史错误；脚本已排除在 CI（不进 vitest） | 实测发现 `sourceRef` 不可定位、边方向有反序、同资料两次结果不一致、30 点上限在 2 万字资料下静默截断；这些是能力边界，未修复 |
+| 2026-11-30 | U06-e 一 | 思政图谱基础：节点 kind 增 ideological（命名 CHECK 迁移）；`buildIdeologicalPrompt` + 抽取 kind 参数，候选全落草稿；审核审计 `knowledge.review`（防重），audit CHECK 迁移改内容感知；UI 加思政勾选/徽章/映射来源/免责声明；替身响应思政模式 | `tests/saas` 38 文件 172 项通过；全量 102 文件 972 项通过；mingke-school E2E 1 项通过（1.1m）；student-invite 1 项通过（51.3s）；截图 `docs/evidence/u06e-ideological.png` 已人工查看 | 思政 covers 关联无 UI 入口；页面级审核人/时间展示未做；思政统计未做；修复旧 dev server 复用时旧 audit CHECK 拒绝新审计导致审核 500 的真 bug |
 | 2026-11-30 | U06-d 一 | 目标与问题图谱：节点表增 kind/standard_answer，边表增 covers（CHECK 迁移独立导出，避开 split(';') 切碎 DO 块）；covers 方向校验+豁免环检测；合并限同类型；`courseCoverage` 覆盖与缺口（只认已审核）；`saas_question_self_assessments`（自评+标准答案快照+data_origin，学生在册+已审核才能评）；动作 `question-assess`/`question-assessments`，knowledge-list 返回 coverage；UI 增节点类型选择/目标与问题区/覆盖面板 | `tests/saas` 38 文件 170 项通过；全量 102 文件 970 项通过；mingke-school E2E 1 项通过（1.2m）；截图 `docs/evidence/u06d-objective-question.png` 已人工查看；`eslint`/`tsc` 通过（仅两处历史错误） | 自评无学生界面；covers 边无 UI 入口；问题组层级无 UI；再次踩中模板字符串内反引号与注释分号两个坑（均已修） |
 | 2026-11-30 | U06-c 一 | 知识点↔课件关联列表 + 图谱导出/导入：`knowledge.ts` 增 `listPointResources`/`exportKnowledgeGraph`/`importKnowledgeGraph`（同名跳过、孤立边拒收、状态随文件、报告=写入）；`http.ts` 增 `knowledge-resources`/`knowledge-export`/`knowledge-import`；`course-knowledge.tsx` 增每点“关联课件与资源”折叠与“导出/导入图谱”面板 | `tests/saas` 38 文件 168 项通过；全量 102 文件 968 项通过；mingke-school E2E 1 项通过（1.4m）；截图 `docs/evidence/u06c-knowledge-resources.png` 已人工查看；`eslint`/`tsc` 通过（仅两处历史错误） | 题目关联待 U07-a；课件页/视频未做；课件映射写侧 UI 未做；未并入 U09 导出 |
 | 2026-11-30 | U06-a 补齐 | 合并 + 环检测 + 课件映射：`knowledge.ts` 增 `mergeKnowledgePoints`（边改指/去重/自环丢弃/字段补齐/审计）与 `wouldCloseCycle`（先修/包含拒环，related 豁免，重复检查先行）；`audit.ts` 增 `knowledge.merge` 并迁移 CHECK 约束；`schema.ts` 增 `saas_lesson_knowledge`；`http.ts` 增 `knowledge-merge`/`lesson-map`；`course-knowledge.tsx` 增合并面板；E2E 清理顺序同步 | `tests/saas` 全量 38 文件 165 项通过（新增环检测/合并/映射/审计 4 项）；`tests/saas tests/classroom tests/server` 全量 102 文件 966 项通过；两个 E2E 各 1 项通过（56.9s/27.0s）；截图 `docs/evidence/u06a-knowledge-merge.png` 已人工查看（合并提示、被合并点消失）；`eslint`/`tsc` 通过（仅两处历史错误） | 开发中发现并修复两个自引 bug：环检测方向反了（查前驱而非后继）、环检测先于重复检查；SQL 注释里的分号会把 `SAAS_SCHEMA_SQL.split(';')` 切断（已去分号，该限制需记住）；课件映射的 UI 未做（仅领域层+动作）；同一课程两教学班共享图谱靠 org+course 结构隐式成立，未写专项测试 |
@@ -581,6 +598,33 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 | 2026-12-01 | U04/U05/U06/U07/U08/U15/U17 调研 | 新增 [DeepTutor 专项改造建议](university-platform-deeptutor-adoption.md)，补充源码依据、实施依赖、文件落点与拟验收项 | 对照固定提交源文件和当前知序入口，校验文档链接与文件路径。未运行功能测试 | 方案待实施，现有任务状态和采购范围不变 |
 
 | 2026-12-01 | 提交前回归 | 整理高校平台、知序品牌与 DeepTutor 调研变更，纳入实施计划、验证样例和已有证据 | `pnpm exec vitest run tests/saas tests/classroom tests/server tests/rag tests/lib/brand tests/pbl/v2/assets.test.ts --maxWorkers=2`：110 文件、1020 项通过；`node scripts/check-i18n-keys.mjs`：12 个语言文件通过 | 本次未重跑浏览器端到端和真实模型；各 U 项状态沿用各自证据 |
+| 2026-12-15 | U20 需求登记 | 补充黄河水利与山东医药两项采购依据，新增 [课件内互动答题需求](./university-inline-quiz-prd.md) 和分阶段验收范围 | 对照采购资料、课件渲染、判分、开课授权与数据分级代码，未运行功能测试 | 待开始。校方演示口径、真实课堂和 PPT 专项均未验证 |
+| 2026-12-15 | U20 领域规则 | 新增题目校验、轮次状态转换、答案披露及统计规则 | `pnpm exec vitest run tests/saas/inline-quiz-model.test.ts`，4 项通过 | 持久化、课堂界面及完整验收待做 |
+| 2026-12-15 | U20 保存与发题存储 | 新增修订检查、开课授权、题目和名单快照、发题请求去重及单班开轮约束 | `pnpm exec vitest run tests/saas/{courses,inline-quiz-model}.test.ts`，2 文件 11 项通过，含 PostgreSQL 兼容数据库集成用例 | 接入课件版本读取、课堂接口、学生提交、收题公布、浏览器验收和 PPT 专项待做 |
+| 2026-12-15 | U20 作答与收题存储 | 加入名单和权限校验、单次提交与回执重试、服务端截止、收题公布作废和汇总读取 | `pnpm exec vitest run tests/saas/{courses,inline-quiz-model}.test.ts`，2 文件 11 项通过，涵盖跨班拒绝、重复回执、答案披露、作废及截止 | HTTP 接口与课堂界面尚未接入，浏览器与 PPT 实机验收待做 |
+| 2026-12-15 | U20 课堂接口 | 新增 `POST /api/saas/inline-quiz`，接入草稿、发题、按班查询、作答和轮次状态；从学校课件存储校验页面并计算版本 | `pnpm exec vitest run tests/saas/{courses,inline-quiz-model,inline-quiz-route}.test.ts`，3 文件 14 项通过，含接口输入及会话边界测试 | 教师备课和学生课堂界面、真实浏览器联调、并发和 PPT 实机验收待做 |
+| 2026-12-15 | U20 学生播放器 | 从我的课程传递明确的开课班，轮询题目状态并在题目页内显示作答、回执和公布后的解析 | 接口及数据库回归 14 项通过，改动组件 ESLint 通过 | 待接教师发题界面并用真实浏览器验证同页布局、断线、两班隔离和播放交互 |
+| 2026-12-15 | U20 教师播放器 | 接入本页题目编辑保存、教师试答、主动选班、正式及测试轮次、发题后暂停、收题公布作废和统计 | 接口及数据库回归 14 项通过，改动文件 ESLint 通过 | 待核两班真实浏览器全链路、切页和播放协调、编辑器入口、并发与 PPT 实机验收 |
+| 2026-12-15 | U20 备课编辑器 | 已在编辑模式提供本页题目的编辑、保存、试答和选项换序，正确答案仍绑定选项 ID | 接口及数据库回归包含同一学生同时提交两份答案时回执一致，改动文件 ESLint 通过 | 待验证真实浏览器、课件页面复制和删除、播放协调、PPT 专项 |
+| 2026-12-15 | U20 题目移除与页面版本 | 支持教师确认移除题目，保留修订号和历史课堂快照；保存及移除均拒绝旧课件版本 | 3 个测试文件 14 项通过，覆盖旧版本拒绝、移除后不可发题、旧回执仍可查。改动文件 ESLint 通过 | 复制整页的题目处理、浏览器端到端和 PPT 专项待验 |
+| 2026-12-15 | U20 播放协调 | 发题后暂停引擎和讲解缓冲，拦截自动翻页和播放重启。手动翻页先确认收题，失败时保留原页。收题及公布后由教师手动恢复 | 播放器、答题接口与数据库回归 9 文件 71 项通过，ESLint 和差异检查通过 | 待通过真实浏览器验证音频恢复、翻页提示及两班完整课堂路径。PPT 专项待验 |
+| 2026-12-15 | U20 两班浏览器验证 | 修正同课程多开课的学生课件入口，继续以开课 ID 隔离互动答题。三页课件、教师和两班独立会话在隔离 PostgreSQL 运行 | Chromium `MINGKE_UNIVERSITY_E2E=true pnpm exec playwright test e2e/tests/inline-quiz.spec.ts --workers=1` 1 项通过，42.7 秒。接口与数据库 15 项通过。截图 `docs/evidence/u20-{teacher-preview,other-class,student-receipt,closed,revealed}.png` | 此用例实际发出 1 题，覆盖试答、甲班发题、乙班无题、提交回执、收题和公布。音频续播、异常恢复、多人压测及 PPT 实机尚未覆盖 |
+| 2026-12-15 | U20 网页错因分析 | 收题后由授课教师按匿名错选分布与原课件文字生成可能原因、原文摘录和复讲建议。教师可编辑或舍弃。少于两份作答、无错选、版本不符或模型失败时保留分布 | 4 个测试文件 18 项通过，覆盖教师授权、收题前禁止分析、证据校验和模型失败降级 | 模型输出为测试替身验证，真实模型和 PPT 宿主待验。教师对建议的编辑仅保存在当前面板 |
+| 2026-12-15 | U20 PPT 插题推荐接口 | 接受演示宿主提交的完整课件页文本、稳定页 ID、教学目标、学生类型和时长。按授权课程调用模型，校验原页引文并返回单选题草稿 | 5 个测试文件 21 项通过，覆盖整份课件输入、页序映射、杜撰引文拦截、缺少可读文字及模型失败。ESLint 通过 | 当前输入为宿主读取后的页文本，尚未接入 PPT 宿主读取、插入独立页、修改或拒绝推荐的界面，以及实机演示 |
+| 2026-12-15 | U20 PowerPoint 加载项题页 | 提供加载项清单和任务窗格代码，按宿主页序读取可访问的形状文字，推荐后可改插入位置或舍弃。插入前复核源页文字，生成的独立题页只写题干与选项 | 6 个测试文件 23 项通过，模拟 Office.js 验证读取、源页改动拒绝和目标页传参，并解包真实 PPTX 检查仅有公开题面 | 本机未安装微软 PowerPoint。清单须指向可信 HTTPS 地址并在支持 PowerPointApi 1.10 的宿主验证。宿主内编辑、跨会话绑定、发班、WPS 兼容和校方实机验收待做 |
+| 2026-12-15 | U20 PowerPoint 窗格课堂控制 | 支持在任务窗格复核并修改题干、选项、正确项和解析。教师可手动选择同课节内学生作答页，将题目保存到知序后在窗格内选班发题、收题、公布、查看结果及错因分析 | 6 个测试文件 23 项通过，改动入口 ESLint 通过 | 手动关联仍依赖教师确认，尚无 PPT 题页的持久绑定与宿主实测证据。PowerPoint/WPS 及校方环境待验证 |
+| 2026-12-15 | U20 PowerPoint 题页关联 | 使用 PPT 题页标签保存知序课节 ID、知序页 ID 与原 PPT 页 ID。教师可主动关联所选页，重开后从所选页找回并服务端重验权限；复制页如保留旧标签且 ID 改变，则提示重新绑定 | 6 文件 24 项通过，含模拟宿主重建、复制检测及标签字段检查。ESLint 通过 | 真实 PowerPoint 保存、重开及复制行为尚未验证。部署 HTTPS、WPS 兼容和校方实机验收待做 |
+| 2026-12-15 | U20 单班并发验证 | 在隔离 PostgreSQL 和本机 Next.js 开发服务中，用 60 个独立学生会话发起三轮 HTTP 取题、提交及重试。跨班轮次查询返回 404 | Chromium 核心流程及 HTTP 压测同次运行通过，37.9 秒。各轮取题 P95 399/480/407 ms，提交 P95 1720/413/409 ms，提交窗口 1895/452/446 ms，汇总 129/21/18 ms。每轮 60 人各计一次，180 次重试均返回原回执。补跑 8 个文件 34 项通过 | 压测测的是 HTTP 耗时，浏览器渲染和校园网络下 60 端时延、其他用例和 PPT 实机仍待验证 |
+| 2026-12-15 | U20 课堂恢复 | 教师端从服务端查找当前课件仍开放的班级轮次，唯一活动班级自动恢复，多个班需选择。学生轮询恢复既有回执 | 独立 PostgreSQL 上 Chromium 1 项通过，39.8 秒。真实服务端提交后拦截并丢弃响应，断网、恢复网络、双方刷新后仍只有 1 条作答。补跑回归 34 项通过。截图 `docs/evidence/u20-teacher-recovered.png` | 尚未覆盖多个开放班的浏览器恢复、真实音频及校方 PPT 实机 |
+| 2026-12-15 | U20 网页课件页复制删除 | 高校编辑器复制课件页后再复制其互动题为独立待复核草稿，按新页 ID 保存。删除有题页面前提醒历史作答保留，撤销删除可恢复原页关联 | 数据库集成覆盖草稿独立、待复核禁止发题和重复复制禁止覆盖，8 文件 34 项通过，改动入口 ESLint 通过 | 页面重新生成后失去绑定的题目列表和手动重绑、复制删除浏览器演示及校方 PPT 实机待做 |
+| 2026-12-15 | U20 失去原页的题目 | 根据当前课件页 ID 查找待重新绑定题目，可从未绑定题目的目标页主动迁移旧草稿。事务检查源和目标修订并保留旧轮次，迁移后须复核保存 | 8 文件 35 项通过，包括跨校拒绝、原页仍在拒绝、过期修订拒绝、迁移后来源清空和目标待复核。改动入口 ESLint 通过 | 重新生成、复制删除和重绑的完整浏览器操作，以及校方 PPT 实机仍待验证 |
+| 2026-12-15 | U20 题目迁移浏览器验收 | 用真实编辑器菜单复制有题页、确认删除原页，再从第 2 页找回并绑定。复核保存后从新页发出新轮次，同时查询并核对原轮次及人数 | Chromium + 独立 PostgreSQL，`e2e/tests/inline-quiz.spec.ts` 1 项通过，35.6 秒。回归 35 项通过。截图 `docs/evidence/u20-copied-draft.png`、`docs/evidence/u20-rebound-draft.png` | 此次通过删除原页验证失效绑定路径。整课重生成、排序后乙班重发、真实音频与 PPT 校方环境待验 |
+| 2026-12-15 | U20 课堂答题历史 | 教师按班级和正式或测试来源查看分组轮次。详情显示当时题面、选项分布、提交率、正确率和公布时间。作废记录显示原因并排除统计 | 35 项回归通过，含跨班、跨校、学生及数据来源隔离。Chromium 与独立 PostgreSQL 1 项通过，35.8 秒，查看作废轮次和原已公布轮次；截图 `docs/evidence/u20-round-history.png` | 校方 PPT 实机、音频续播、正式及测试同班浏览器隔离和完整 AC 矩阵验收待做 |
+| 2026-12-15 | U20 同班正式与测试隔离 | 同一班加入独立测试席位，验证测试席位收不到正式题，正式学生无法读取测试轮次。修正重新入班的授权时间，防止撤销后重新授权恢复旧轮次访问 | Chromium + 独立 PostgreSQL 1 项通过，约 1 分钟。8 文件 35 项通过，其中验证撤销、重新入班、保留原统计。截图 `docs/evidence/u20-test-seat-isolation.png` | 中途新增及切换测试身份的全套浏览器覆盖、真实音频和 PPT 校方验收仍待完成 |
+| 2026-12-15 | U20 中途授权与收题竞态 | 数据库集成验证新增成员从下轮加入、切换测试席位不重分类旧轮次、撤销教师权限立即拒绝读写。端到端用真实 PostgreSQL 并发请求重复开轮以及同时作答与收题 | 回归 8 文件 36 项通过，Chromium 1 项通过，41.2 秒。两次并发发题仅一次成功，收题后重试保持最初结果，人数与记录一致 | 权限变更本次在数据库集成测试覆盖。音频续播、其余浏览器矩阵和校方 PPT 实机仍待验证 |
+| 2026-12-15 | U20 投屏、截止与回执完善 | 教师/学生端显示服务端自动截止倒计时，最后 1 分钟提示；教师编辑答案区默认折叠，公布后显示正确项、解析、提交率/正确率/未答及选项占比；切班需确认、发题按钮显示班级人数、冲突可重新载入；新增名单变化提示、作废人与时间；学生提交丢响应时先核本人回执再允许重试；轮询在恢复联网/切回页面时立即刷新。顺带修正 PPT 题页垂直对齐类型 | `pnpm exec vitest run tests/saas/courses.test.ts tests/saas/inline-quiz-model.test.ts tests/saas/inline-quiz-route.test.ts tests/saas/inline-quiz-analysis.test.ts tests/saas/inline-quiz-host.test.ts tests/saas/inline-quiz-recommendation.test.ts --maxWorkers=2` 6 文件 26 项通过；`pnpm exec vitest run tests/saas tests/classroom tests/quiz tests/components/edit --maxWorkers=2` 63 文件 497 项通过；改动文件 ESLint 通过；`tsc --noEmit` 仅余 2 处历史错误 | 最后 1 分钟提示未用缩短截止做浏览器验收；真实音频续播、整课重生成浏览器路径、按校开关和 PPT 校方实机仍待验证 |
+| 2026-12-15 | U20 页排序与乙班重发浏览器验收 | 扩展真实编辑器拖拽将第 2 页移到首位并检查服务端页序，确认题目仍绑定原页；切到乙班发题后甲班已收题不变、乙班从 0/1 开始，学生端定位到题页并显示倒计时；重拍教师公布页显示答案/解析与完整统计 | 隔离 PostgreSQL + 真实 Next.js 开发服务，`MINGKE_UNIVERSITY_E2E=true pnpm exec playwright test e2e/tests/inline-quiz.spec.ts --workers=1` 1 项通过（48.5 秒）；截图 `docs/evidence/u20-sorted-page.png`、`docs/evidence/u20-sorted-other-class.png`、`docs/evidence/u20-revealed.png` 已人工查看 | 浏览器验收使用空动作幻灯片，未验证真实音频暂停续播；PowerPoint/WPS 实机、按学校开关与校方演示环境未验证 |
+| 2026-12-15 | U20-d 目标变更 | 用户确认不需要 PowerPoint 实机，只需支持 WPS。现有 `office-addins/inline-quiz-manifest.xml` 与任务窗格基于 Office.js/PowerPointApi，尚未在 WPS 验证，需按 WPS 加载项能力适配 | 仅文档记录需求变更，未运行功能测试 | WPS 版本/系统与加载项能力待确认；WPS 兼容适配和实机验收未做 |
 
 后续记录模板：日期 / 任务编号 / 已实现子项与文件 / 实际验证命令及结果 / 未完成子项与已知限制。
 

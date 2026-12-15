@@ -7,7 +7,7 @@ import { SchoolError } from './school';
 
 export const KNOWLEDGE_EDGE_KINDS = ['prerequisite', 'contains', 'related', 'covers'] as const;
 export type KnowledgeEdgeKind = (typeof KNOWLEDGE_EDGE_KINDS)[number];
-export const KNOWLEDGE_NODE_KINDS = ['knowledge', 'objective', 'question'] as const;
+export const KNOWLEDGE_NODE_KINDS = ['knowledge', 'objective', 'question', 'ideological'] as const;
 export type KnowledgePointKind = (typeof KNOWLEDGE_NODE_KINDS)[number];
 export const SELF_RATINGS = ['mastered', 'partial', 'not_yet'] as const;
 export type SelfRating = (typeof SELF_RATINGS)[number];
@@ -203,6 +203,23 @@ export async function updateKnowledgePoint(
     if (input.status !== 'draft' && input.status !== 'approved')
       throw new SaasInputError('状态只能是 draft 或 approved');
     status = input.status;
+  }
+  // U06-e: a review is accountable. The actor, time and target land in the
+  // audit trail; the node itself keeps updated_at for the change time.
+  if (status === 'approved') {
+    const current = await db.query<{ status: KnowledgeStatus }>(
+      'SELECT status FROM saas_knowledge_points WHERE id = $1 AND org_id = $2',
+      [pointId, actor.orgId],
+    );
+    if (current.rows[0]?.status !== 'approved') {
+      await recordAuditEvent(db, {
+        orgId: actor.orgId,
+        actorId: actor.userId,
+        action: 'knowledge.review',
+        targetId: pointId,
+        detail: { from: current.rows[0]?.status ?? 'draft' },
+      });
+    }
   }
   await db.query(
     `UPDATE saas_knowledge_points SET

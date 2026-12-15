@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 import { useIsDesktop } from '@/lib/brand/brand-context';
 import { BrandLockup } from '@/components/brand/brand-lockup';
 import { useStageStore } from '@/lib/store';
+import { flushStageSave } from '@/lib/store/stage';
+import { isUniversityModePublic } from '@/lib/config/feature-flags';
+import { requestQuiz } from '@/components/saas/inline-quiz-client';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useDeletedSceneRecycle } from '@/lib/edit/deleted-scene-recycle';
@@ -213,7 +216,7 @@ export function SlideNavRail() {
   );
 
   const handleDuplicate = useCallback(
-    (sceneId: string) => {
+    async (sceneId: string) => {
       const source = scenes.find((s) => s.id === sceneId);
       if (!source) return;
       const anchorIndex = scenes.findIndex((s) => s.id === sceneId);
@@ -232,18 +235,51 @@ export function SlideNavRail() {
               updatedAt: Date.now(),
             };
       insertSceneAfter(sceneId, copy);
-      setCurrentSceneId(copy.id);
+      if (isUniversityModePublic() && source.type === 'slide') {
+        try {
+          await flushStageSave();
+          await requestQuiz({
+            action: 'copy',
+            stageId: source.stageId,
+            sourceSceneId: source.id,
+            targetSceneId: copy.id,
+          });
+        } catch {
+          toast.error('已复制课件页，但未能复制互动题，请检查新页面。');
+        }
+      }
+      if (useStageStore.getState().stage?.id === source.stageId) setCurrentSceneId(copy.id);
     },
     [insertSceneAfter, scenes, setCurrentSceneId, t],
   );
 
   const handleDelete = useCallback(
-    (sceneId: string) => {
+    async (sceneId: string) => {
       const source = scenes.find((s) => s.id === sceneId);
       if (!source) return;
       // Hold deck-empty guard at the rail layer; the store doesn't enforce.
       if (source.type === 'slide' && slideCount <= 1) return;
       if (totalScenes <= 1) return;
+      if (isUniversityModePublic() && source.type === 'slide') {
+        try {
+          await flushStageSave();
+          const result = await requestQuiz<{ draft: { question: unknown } | null }>({
+            action: 'draft',
+            stageId: source.stageId,
+            sceneId: source.id,
+          });
+          if (
+            result.draft?.question &&
+            !window.confirm(
+              '此页含有互动题。删除课件页后无法发出该题，已有课堂作答仍会保留。继续删除？',
+            )
+          )
+            return;
+        } catch {
+          if (!window.confirm('暂时无法核对本页的互动题。仍要删除课件页吗？')) return;
+        }
+        if (useStageStore.getState().stage?.id !== source.stageId) return;
+      }
       const index = scenes.findIndex((s) => s.id === sceneId);
       useDeletedSceneRecycle.getState().capture(source, index);
       deleteScene(sceneId);

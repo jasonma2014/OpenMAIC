@@ -438,7 +438,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await page.getByLabel('节点类型').selectOption('objective');
     await page.getByLabel('目标名称').fill('能说出常见投影的适用场景');
     await page.getByRole('button', { name: '添加', exact: true }).click();
-    await expect(page.getByText('目标与问题')).toBeVisible();
+    await expect(page.getByText('目标、问题与思政点')).toBeVisible();
     await page.getByLabel('节点类型').selectOption('question');
     await page.getByLabel('问题').fill('通分为什么要先找最小公倍数？');
     await page.getByLabel('标准答案').fill('通分时用最小公倍数作公分母，结果才能最简');
@@ -461,6 +461,20 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await page.reload();
     await page.getByLabel('选择要编辑的课程').selectOption({ index: 1 });
     await expect(page.getByText(/缺口：\d+ 个知识点/)).toBeVisible();
+    // U06-e: ideological candidates are drafted by AI and only a teacher's
+    // review makes them count; the disclaimer is on the panel itself.
+    await page.getByText('从资料抽取知识点（AI）').click();
+    await page.getByLabel(/提炼思政元素/).check();
+    await page
+      .getByLabel('用于抽取知识点的资料')
+      .fill('测量人员的严谨作风：每一条基准线都要复核两次，任何一步都不能凭感觉');
+    await page.getByRole('button', { name: '抽取' }).click();
+    await expect(page.getByText('新增 1 个知识点、0 条关系')).toBeVisible();
+    await expect(page.getByText(/严谨作风|严谨求实|一丝不苟/).first()).toBeVisible();
+    await expect(page.getByText('AI 生成初稿，未经审核不构成教学承诺')).toBeVisible();
+    await expect(page.getByText('思政', { exact: true }).first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'docs/evidence/u06e-ideological.png', fullPage: true });
     await page.waitForTimeout(400);
     await page.screenshot({ path: 'docs/evidence/u06d-objective-question.png', fullPage: true });
     // Return to the school desk so the remaining library steps keep their nav.

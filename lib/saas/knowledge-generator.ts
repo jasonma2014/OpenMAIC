@@ -44,6 +44,20 @@ function materialLines(prompt: string): string[] {
 
 /** Same shape the model is asked for, built without a model. */
 export function stubKnowledgeJson(prompt: string): string {
+  // The ideological prompt asks for themes, not terms; the stub mirrors that
+  // so e2e evidence shows the variant actually took effect.
+  if (prompt.includes('思政元素')) {
+    return JSON.stringify({
+      points: [
+        {
+          title: '严谨求实的作风',
+          summary: '资料中反复强调复核与不凭感觉，对应一丝不苟的职业素养',
+          sourceRef: '资料第 1 段',
+        },
+      ],
+      edges: [],
+    });
+  }
   const titles = materialLines(prompt);
   return JSON.stringify({
     points: titles.map((title, index) => ({

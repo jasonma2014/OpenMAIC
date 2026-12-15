@@ -362,7 +362,10 @@ export async function enrollStudent(
   if (!row) throw new SchoolError('not-found');
   await db.query(
     `INSERT INTO saas_enrollments (offering_id, student_id, org_id, enrollment_source) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (offering_id, student_id) DO UPDATE SET status = 'active', enrollment_source = EXCLUDED.enrollment_source`,
+     ON CONFLICT (offering_id, student_id) DO UPDATE SET status = 'active',
+       enrollment_source = EXCLUDED.enrollment_source,
+       created_at = CASE WHEN saas_enrollments.status = 'dropped' THEN clock_timestamp()
+                         ELSE saas_enrollments.created_at END`,
     [offering.id, row.id, actor.orgId, input.source ?? 'manual'],
   );
   return { offeringId: offering.id, studentId: row.id };
@@ -451,9 +454,9 @@ export async function listStudentCourses(
     const lessons = await db.query<{ stage_id: string; title: string }>(
       `SELECT l.stage_id, l.title FROM saas_lessons l
          JOIN stage_meta s ON s.stage_id = l.stage_id AND s.deleted_at IS NULL
-        WHERE l.offering_id = $1 AND l.org_id = $2 AND s.is_public = true
+        WHERE l.course_id = $1 AND l.org_id = $2 AND s.is_public = true
         ORDER BY l.created_at, l.stage_id`,
-      [offering.offeringId, orgId],
+      [offering.courseId, orgId],
     );
     courses.push({
       courseId: offering.courseId,

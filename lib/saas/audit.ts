@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   'roster.import',
   'seat.set',
   'knowledge.merge',
+  'knowledge.review',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -29,19 +30,24 @@ export async function ensureAuditSchema(db: SaasDb): Promise<void> {
       detail jsonb NOT NULL DEFAULT '{}'::jsonb,
       created_at timestamptz NOT NULL DEFAULT now(),
       CONSTRAINT saas_audit_events_action_chk CHECK (action IN
-        ('results.read', 'answer.review', 'roster.import', 'seat.set', 'knowledge.merge'))
+        ('results.read', 'answer.review', 'roster.import', 'seat.set', 'knowledge.merge', 'knowledge.review'))
     )
   `);
-  // Older installs carry an inline unnamed CHECK without knowledge.merge;
-  // swap it for the named constraint above. No-op when already migrated.
+  // Older installs carry a named constraint with fewer allowed actions; swap
+  // it for the current list whenever its definition does not include the
+  // newest action. No-op when already current.
   await db.query(`
     DO $$ BEGIN
       IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'saas_audit_events_action_chk'
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'saas_audit_events_action_chk'
+           AND pg_get_constraintdef(oid) LIKE '%knowledge.review%'
       ) THEN
+        ALTER TABLE saas_audit_events DROP CONSTRAINT IF EXISTS saas_audit_events_action_chk;
         ALTER TABLE saas_audit_events DROP CONSTRAINT IF EXISTS saas_audit_events_action_check;
         ALTER TABLE saas_audit_events ADD CONSTRAINT saas_audit_events_action_chk
-          CHECK (action IN ('results.read', 'answer.review', 'roster.import', 'seat.set', 'knowledge.merge'));
+          CHECK (action IN
+            ('results.read', 'answer.review', 'roster.import', 'seat.set', 'knowledge.merge', 'knowledge.review'));
       END IF;
     END $$;
   `);

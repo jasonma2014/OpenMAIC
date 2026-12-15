@@ -100,6 +100,23 @@ export function buildKnowledgePrompt(text: string): string {
 }
 
 /**
+ * U06-e: the ideological variant. Candidates are suggestions about which
+ * value-oriented themes a chapter can carry — the model proposes, the teacher
+ * disposes. sourceRef is the mapping anchor back into the material.
+ */
+export function buildIdeologicalPrompt(text: string): string {
+  return [
+    '从下面的课程资料中提炼可融入的思政元素（如科学精神、家国情怀、职业道德、工程伦理、团队协作、文化自信等）。',
+    `最多 ${MAX_POINTS} 个思政点，不需要 edges，输出空数组即可。`,
+    '只输出 JSON，形如：{"points":[{"title":"…","summary":"…","sourceRef":"资料中的页/段"}],"edges":[]}',
+    '顺序：按与资料的贴合程度从强到弱排列。',
+    '规则：title 用短语句概括思政主题；summary 说明它如何与资料中的内容自然结合，不要空喊口号；sourceRef 指向资料中能支撑该元素的位置；资料里找不到依据的元素不要编造。',
+    '资料：',
+    text,
+  ].join('\n');
+}
+
+/**
  * U06-b step 2: write the model's candidates into the graph as drafts.
  *
  * The generator is injected so the database path can be tested without a
@@ -109,7 +126,13 @@ export function buildKnowledgePrompt(text: string): string {
 export async function extractKnowledgePoints(
   db: SaasDb,
   actor: { userId: string; orgId: string; role?: 'org_admin' | 'teacher' | 'student' },
-  input: { courseId: unknown; text: unknown; generate: KnowledgeGenerator },
+  input: {
+    courseId: unknown;
+    text: unknown;
+    generate: KnowledgeGenerator;
+    /** U06-e: 'ideological' switches to the ideological-elements prompt. */
+    kind?: unknown;
+  },
 ): Promise<{ created: number; edges: number; skipped: number }> {
   const courseId = typeof input.courseId === 'string' ? input.courseId : '';
   const course = await manageableCourse(db, actor, courseId);
@@ -118,7 +141,9 @@ export async function extractKnowledgePoints(
   if (text.length < MIN_TEXT) throw new SaasInputError(`资料至少 ${MIN_TEXT} 个字符`);
   if (text.length > MAX_TEXT) throw new SaasInputError(`资料最多 ${MAX_TEXT} 个字符`);
 
-  const raw = await input.generate(buildKnowledgePrompt(text));
+  const raw = await input.generate(
+    input.kind === 'ideological' ? buildIdeologicalPrompt(text) : buildKnowledgePrompt(text),
+  );
   const extraction = parseKnowledgeExtraction(raw);
   if (extraction.points.length === 0) return { created: 0, edges: 0, skipped: 0 };
 
@@ -150,8 +175,8 @@ export async function extractKnowledgePoints(
       const id = `kp_${crypto.randomUUID()}`;
       await tx.query(
         `INSERT INTO saas_knowledge_points
-           (id, org_id, course_id, title, summary, source_ref, created_by, order_index)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+           (id, org_id, course_id, title, summary, source_ref, created_by, order_index, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           id,
           actor.orgId,
@@ -161,6 +186,7 @@ export async function extractKnowledgePoints(
           point.sourceRef,
           actor.userId,
           nextOrder,
+          input.kind === 'ideological' ? 'ideological' : 'knowledge',
         ],
       );
       nextOrder += 1;

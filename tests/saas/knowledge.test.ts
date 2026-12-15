@@ -4,6 +4,7 @@ import { ensureSaasSchema, type SaasDb } from '@/lib/saas/accounts';
 import { schoolRepository } from '@/lib/saas/school-store';
 import { registerEmailAccount, createSchool, SchoolError } from '@/lib/saas/school';
 import { createCourse } from '@/lib/saas/courses';
+import { extractKnowledgePoints } from '@/lib/saas/knowledge-extract';
 import {
   addKnowledgeEdge,
   courseCoverage,
@@ -472,4 +473,59 @@ it('records self-assessments with the data origin of the answerer', async () => 
   await expect(
     submitSelfAssessment(db, teacher, { questionId: question.id, answer: 'x', rating: 'good' }),
   ).rejects.toThrow(/mastered/);
+});
+
+it('extracts ideological candidates as drafts and audits the review', async () => {
+  const result = await extractKnowledgePoints(db, teacher, {
+    courseId,
+    text: '这一段资料介绍坐标系与地图投影的关系，用来测试抽取。',
+    kind: 'ideological',
+    generate: async (prompt) => {
+      expect(prompt).toContain('思政元素');
+      return JSON.stringify({
+        points: [
+          {
+            title: '严谨求实的科学精神',
+            summary: '投影变形研究对精度的一丝不苟',
+            sourceRef: '资料第 1 段',
+          },
+        ],
+        edges: [],
+      });
+    },
+  });
+  expect(result).toMatchObject({ created: 1, edges: 0 });
+
+  const points = await listKnowledgePoints(db, teacher, courseId);
+  const candidate = points.find((point) => point.title === '严谨求实的科学精神');
+  expect(candidate?.kind).toBe('ideological');
+  expect(candidate?.status).toBe('draft');
+  expect(candidate?.sourceRef).toBe('资料第 1 段');
+
+  // The teacher approves it; the audit trail must answer who and when.
+  const before = await db.query<{ count: string }>(
+    "SELECT count(*) AS count FROM saas_audit_events WHERE action = 'knowledge.review'",
+  );
+  await updateKnowledgePoint(db, teacher, candidate!.id, { status: 'approved' });
+  const events = await db.query<{ actor_id: string; target_id: string }>(
+    "SELECT actor_id, target_id FROM saas_audit_events WHERE action = 'knowledge.review'",
+  );
+  expect(Number(before.rows[0].count) + 1).toBe(events.rows.length);
+  expect(events.rows.at(-1)).toMatchObject({ actor_id: teacher.userId, target_id: candidate!.id });
+
+  // Approving twice must not double-record.
+  await updateKnowledgePoint(db, teacher, candidate!.id, { status: 'approved' });
+  const after = await db.query<{ count: string }>(
+    "SELECT count(*) AS count FROM saas_audit_events WHERE action = 'knowledge.review'",
+  );
+  expect(Number(after.rows[0].count)).toBe(events.rows.length);
+});
+
+it('downgrades an unknown node kind to knowledge through the API path', async () => {
+  const created = await createKnowledgePoint(db, teacher, {
+    courseId,
+    title: '普通点',
+    kind: 'not-a-kind',
+  });
+  expect(created.kind).toBe('knowledge');
 });
