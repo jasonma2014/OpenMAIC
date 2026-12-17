@@ -888,6 +888,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             return ids.includes(agentId);
           },
           getPlaybackSpeed: () => useSettingsStore.getState().playbackSpeed || 1,
+          canAutoSynthesizeNarration: () =>
+            useStageStore.getState().stage?.autoSynthesizeNarration !== false,
           onComplete: () => {
             // lectureSpeech intentionally NOT cleared — last sentence stays visible
             // until scene transition (auto-play) or user restarts. Scene change

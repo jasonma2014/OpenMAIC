@@ -250,6 +250,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ### U02 后台生成任务恢复与幂等
 
+- 本课旁白音频（2026-12-17，关联 U08、U10，已实现，待生产验证）：学校备课默认跳过云端配音并保留课件和讲解稿，教师可为本课勾选生成旁白音频。关闭的任务随课件保存该选择，播放时跳过缺失音频的自动云端合成。整课配音读取服务端指定的 TTS 型号。78 项相关 Vitest 通过，包含关闭时跳过 TTS、播放计时回退、启用时生成及指定型号。Chrome 以模拟接口验证两个选项均正确进入生成请求。完整浏览器、数据库与真实供应商账单联验待做。
+
 - 入口：`app/api/saas/lessons/[id]/generation/route.ts`、`lib/saas/generation-jobs.ts`、`generation-runner.ts`、`billing.ts`、`context.ts`、`lib/saas/schema.ts`；新增 `app/api/saas/generation/worker/route.ts`、`scripts/saas-generation-worker.mjs`、`lib/saas/generation-stub.ts`。
 - 租约与接管：`saas_generation_jobs` 增加 `attempts`、`lease_token`、`lease_expires_at`、`checkpoint`、`started_at`、`finished_at`。队列任务以及租约过期或没有租约的 `running` 任务可在重试预算内领取。执行期间按 1/3 租期续约，完成状态只能由当前 `lease_token` 写入。部署时先停止不使用租约的旧执行器，再启用新 worker 回收旧任务。
 - 断点：模型产出后保存 `checkpoint.generated` 及本次尝试的媒体目录标识；每导入一个媒体写 `checkpoint.assets[url]=assetId`；在同一个事务中校验租约并提交课件、`stage_meta` 与 `checkpoint.persisted`。已持久化的断点跳过对应工作。生成尝试使用独立的本地媒体目录，保留正式课程 ID，不覆盖遗留预留文件，也不写出独立版分享课件；旧断点仍可按课程 ID 读取原媒体。
@@ -359,6 +361,7 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 - 增加合同服务期、课程/账号授权、模型额度、到期策略、管理员使用统计。钱包继续用于成本计量，与合同权益区分。
 - 首版账号授权面向教师及管理人员，不包含独立学员账号；教师预览仍可能消耗真实模型额度，测试数据标记不代表模型调用免费。
+- 旁白用量与计价（2026-12-17，待实现）：逐段 TTS API 的钱包计价仍使用固定的 MiniMax 字符规则和单价，后台整课配音直接调用供应商，未走同一用量记录。切换供应商前需按供应商与型号核算，并分清供应商成本、平台扣费和失败重试用量。百炼 Qwen3-TTS-Flash 已有适配器，中国内地公开价为 0.8 元/万计费字符，待做同稿试听与账单核对。
 - 明确内容保存、平台维护、模型调用、视频生成及现场服务的不同成本边界；合同约定与实际实现一致。
 - 验收：生效、到期、额度不足、并发调用、重复额度发放均有可验证行为；余额提示不错误阻断已授权权益；对公授权有操作者及依据记录。
 
@@ -541,6 +544,7 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 | 日期 | 任务 | 实际变化 | 验证 | 剩余问题/限制 |
 | --- | --- | --- | --- | --- |
+| 2026-12-17 | U02、U08、U10 | 学校备课新增单课旁白开关，默认关闭；关闭后跳过播放时缺失音频的自动云端合成；整课配音遵从服务端配置的型号 | 6 个相关 Vitest 文件、78 项通过；Chrome 模拟接口验证默认关闭和显式开启；应用变更文件 ESLint 通过 | 完整 Playwright 联验未跑通，已有开发进程占用原项目锁，临时副本 webpack 启动存在模块解析错误；全量类型检查仍报既有 `tests/saas/lesson-revision.test.ts:123` 错误；未切换线上供应商或产生测试模型费用 |
 | 2026-11-26 | 基线 | 抽查学校、课程、任务、学习结果和 RAG 代码；确立复用现有项目方向 | 第 2 节命令：5 文件、28 项测试通过 | 非完整审计；未运行生产模型、浏览器及部署验收 |
 | 2026-11-26 | 文档 | 建立本文及 AGENTS.md 同步维护规则，补充既有试用文档入口 | 文档内容和差异检查 | U01–U12 尚未实施；本次没有业务代码变更 |
 | 2026-11-26 | U01 | `lib/saas/learning-results.ts` 取消简答题 `includes(analysis)` 自动判分，简答统一 `correct: null` 待复核，删除自动评语/追问；`tests/saas/learning-results.test.ts` 改为验证同义/部分/否定/照抄/空白五类均不自动判分，并验证教师复核前后计数 | `pnpm exec vitest run tests/saas/learning-results.test.ts tests/saas/lesson-craft.test.ts --maxWorkers=2`：2 文件 11 项通过 | 未做浏览器 E2E；未接入评分标准与 AI 建议（U07）；`reviewOpenAnswer` 暂留未用 |

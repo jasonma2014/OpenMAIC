@@ -14,6 +14,7 @@ import type {
   PBLContent as DslPBLContent,
   Scene as DslScene,
   SceneContent as DslSceneContent,
+  Stage as DslStage,
 } from '@openmaic/dsl';
 import type { Action } from '@/lib/types/action';
 import type { WidgetConfig } from '@/lib/types/widgets';
@@ -28,12 +29,16 @@ export type {
   VideoManifest,
   GeneratedAgentConfig,
   MultiAgentConfig,
-  Stage,
   SlideContent,
   QuizOption,
   QuizQuestion,
   QuizContent,
 } from '@openmaic/dsl';
+
+export interface Stage extends DslStage {
+  /** Whether playback may automatically synthesize missing cloud narration. */
+  autoSynthesizeNarration?: boolean;
+}
 
 // The two discriminant guards are runtime functions, so they must be value
 // re-exported — a bare `export type {}` erases them and leaves the import as

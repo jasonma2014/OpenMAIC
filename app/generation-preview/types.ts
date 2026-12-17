@@ -11,6 +11,7 @@ import type {
 // Session state stored in sessionStorage
 export interface GenerationSessionState {
   schoolLesson?: { stageId: string; orgId: string; classGroupId: string };
+  schoolNarrationEnabled?: boolean;
   sessionId: string;
   requirements: UserRequirements;
   pdfText: string;

@@ -162,6 +162,57 @@ async function cleanup(pool: Pool, stamp: string, orgIds: string[]) {
   await pool.query('DELETE FROM saas_users WHERE email = $1', [`${stamp}@school.test`]);
 }
 
+test('school narration is off by default and can be enabled for one lesson', async ({ page }) => {
+  const stamp = `narration-${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
+  const pool = new Pool({ connectionString: DATABASE_URL });
+  const orgIds: string[] = [];
+  try {
+    const { account } = await prepareTeacher(page, stamp);
+    orgIds.push(account.orgId);
+    for (const enableTTS of [false, true]) {
+      await page.evaluate(() => {
+        sessionStorage.setItem(
+          'generationSession',
+          JSON.stringify({
+            sessionId: 'school-narration-test',
+            requirements: {
+              requirement: '认识分数',
+              lessonBrief: { grade: '三年级', objectives: '理解分数的含义' },
+            },
+            pdfText: '',
+            currentStep: 'generating',
+          }),
+        );
+      });
+      await page.goto('/generation-preview');
+      const narration = page.getByRole('checkbox', { name: /生成旁白音频/ });
+      await expect(narration).not.toBeChecked();
+      if (enableTTS) await narration.check();
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (value) => value.url().endsWith('/generation') && value.request().method() === 'POST',
+        ),
+        page.getByRole('button', { name: '开始备课' }).click(),
+      ]);
+      expect(response.status()).toBe(202);
+      expect(response.request().postDataJSON()).toMatchObject({ enableTTS });
+      const stageId = (await response.json()).job.stageId;
+      await expect(page.getByRole('link', { name: '预览并修改这节课' })).toBeVisible();
+      const saved = await pool.query<{ data: { autoSynthesizeNarration?: boolean } }>(
+        'SELECT data FROM document_stages WHERE id = $1',
+        [stageId],
+      );
+      expect(saved.rows[0]?.data.autoSynthesizeNarration).toBe(enableTTS ? undefined : false);
+    }
+  } finally {
+    try {
+      await cleanup(pool, stamp, orgIds);
+    } finally {
+      await pool.end();
+    }
+  }
+});
+
 test('a crashed executor is replaced and the lesson still completes', async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(20_000);
@@ -214,13 +265,13 @@ test('a crashed executor is replaced and the lesson still completes', async ({ p
     expect((await pool.query('SELECT 1 FROM stage_meta WHERE stage_id = $1 AND generation_complete = true', [lesson.stageId])).rows).toHaveLength(1);
 
     await page.goto(`/generation/${lesson.stageId}`);
-    await expect(page.getByRole('link', { name: '试听并修改这节课' })).toBeVisible();
-    await expect(page.getByText('课程已完成，可以试听和修改')).toBeVisible();
+    await expect(page.getByRole('link', { name: '预览并修改这节课' })).toBeVisible();
+    await expect(page.getByText('课程已完成，可以预览和修改')).toBeVisible();
     await page.screenshot({
       path: 'docs/evidence/u02-generation-recovered.png',
       fullPage: true,
     });
-    await page.getByRole('link', { name: '试听并修改这节课' }).click();
+    await page.getByRole('link', { name: '预览并修改这节课' }).click();
     await page.getByRole('button', { name: '开始答题' }).click();
     await expect(page.getByText('这份课件由哪条生成任务创建？')).toBeVisible();
     await page.getByRole('button', { name: /A.*后台队列任务/ }).waitFor();
@@ -424,7 +475,7 @@ test('retries stop at the ceiling and the teacher sees an explicit failure', asy
     await expect(page.getByRole('heading', { name: '生成未完成' })).toBeVisible();
     await expect(page.getByText(/已尝试 3 次/)).toBeVisible();
     await expect(page.getByText('第 3 / 3 次尝试')).toBeVisible();
-    await expect(page.getByRole('link', { name: '试听并修改这节课' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '预览并修改这节课' })).toHaveCount(0);
     await page.screenshot({
       path: 'docs/evidence/u02-generation-failed.png',
       fullPage: true,

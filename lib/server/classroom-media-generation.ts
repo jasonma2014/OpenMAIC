@@ -27,6 +27,7 @@ import {
   resolveVideoModel,
   resolveTTSApiKey,
   resolveTTSBaseUrl,
+  resolveTTSModel,
 } from '@/lib/server/provider-config';
 import type { SceneOutline } from '@/lib/types/generation';
 import type { Scene } from '@/lib/types/stage';
@@ -461,6 +462,10 @@ export async function generateTTSForClassroom(
       providerId,
     );
   }
+  const modelId =
+    resolveTTSModel(providerId, undefined, voice) ||
+    DEFAULT_TTS_MODELS[providerId as keyof typeof DEFAULT_TTS_MODELS] ||
+    '';
 
   const baseSpacingMs = readTtsMinIntervalMs();
   let spacingMs = baseSpacingMs;
@@ -517,7 +522,7 @@ export async function generateTTSForClassroom(
           const result = await generateTTS(
             {
               providerId,
-              modelId: DEFAULT_TTS_MODELS[providerId as keyof typeof DEFAULT_TTS_MODELS] || '',
+              modelId,
               apiKey,
               baseUrl: ttsBaseUrl,
               voice,

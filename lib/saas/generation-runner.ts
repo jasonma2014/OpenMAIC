@@ -90,8 +90,12 @@ export async function generateSchoolLesson(stageId: string, orgId: string, baseU
           throw new Error('Generated lesson has no live stage metadata');
         }
       });
+      const stage = {
+        ...generated.stage,
+        ...(input.enableTTS === false ? { autoSynthesizeNarration: false } : {}),
+      };
       await store.saveDocument({
-        stage: generated.stage,
+        stage,
         scenes,
         outline: {
           outlines: [],

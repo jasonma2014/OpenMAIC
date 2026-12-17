@@ -25,7 +25,7 @@ const inputSchema = z.object({
   enableWebSearch: z.boolean().optional(),
   enableImageGeneration: z.boolean().optional(),
   enableVideoGeneration: z.boolean().optional(),
-  enableTTS: z.boolean().optional(),
+  enableTTS: z.boolean().default(false),
   agentMode: z.enum(['default', 'generate']).optional(),
 });
 type Params = { params: Promise<{ id: string }> };

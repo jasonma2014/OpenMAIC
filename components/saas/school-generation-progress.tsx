@@ -20,7 +20,7 @@ const steps: Record<string, string> = {
   persisting: '正在保存课程',
   retrying: '上一次生成中断，正在自动重试',
   failed: '生成未完成',
-  completed: '课程已完成，可以试听和修改',
+  completed: '课程已完成，可以预览和修改',
 };
 
 export function SchoolGenerationProgress({
@@ -81,7 +81,7 @@ export function SchoolGenerationProgress({
                 : {}),
               enableWebSearch: !!session.requirements.webSearch,
               enableImageGeneration: true,
-              enableTTS: true,
+              enableTTS: session.schoolNarrationEnabled === true,
             }),
           });
           body = await response.json();
@@ -128,7 +128,7 @@ export function SchoolGenerationProgress({
           {job.mediaFailed || job.ttsFailed ? (
             <p role="status">
               {job.mediaFailed ? `${job.mediaFailed} 项配图或视频未生成。` : ''}
-              {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}请试听检查后再发布。
+              {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}请预览检查后再发布。
             </p>
           ) : null}
           {job.attempts > 1 && job.status !== 'succeeded' ? (
@@ -157,7 +157,7 @@ export function SchoolGenerationProgress({
           className="rounded-md bg-primary px-4 py-2 text-center text-primary-foreground"
           href={`/classroom/${encodeURIComponent(stageId)}`}
         >
-          试听并修改这节课
+          预览并修改这节课
         </Link>
       ) : null}
       <Link href="/">返回学校首页</Link>

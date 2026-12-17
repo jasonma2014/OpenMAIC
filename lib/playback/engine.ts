@@ -779,7 +779,9 @@ export class PlaybackEngine {
     speechAction: SpeechAction,
     generation: number,
   ): Promise<boolean> {
-    if (!speechAction.text.trim()) return false;
+    if (this.callbacks.canAutoSynthesizeNarration?.() === false || !speechAction.text.trim()) {
+      return false;
+    }
     const settings = useSettingsStore.getState();
     const providerId = settings.ttsProviderId;
     if (

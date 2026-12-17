@@ -130,6 +130,7 @@ describe('generateTTSForClassroom pacing and coverage', () => {
   });
 
   it('spaces successful clips by TTS_MIN_INTERVAL_MS and records full coverage', async () => {
+    vi.stubEnv('TTS_MINIMAX_MODELS', 'speech-2.8-turbo');
     const startedAt: number[] = [];
     ttsMocks.generateTTS.mockImplementation(async () => {
       startedAt.push(Date.now());
@@ -146,6 +147,10 @@ describe('generateTTSForClassroom pacing and coverage', () => {
     const coverage = await runClassroomTts([scene]);
 
     expect(coverage).toEqual({ written: 2, total: 2 });
+    expect(ttsMocks.generateTTS).toHaveBeenCalledWith(
+      expect.objectContaining({ modelId: 'speech-2.8-turbo' }),
+      'first line',
+    );
     expect(startedAt).toHaveLength(2);
     expect(startedAt[1]! - startedAt[0]!).toBe(1000);
     expect(speechAction(scene, 'action_0')).toMatchObject({

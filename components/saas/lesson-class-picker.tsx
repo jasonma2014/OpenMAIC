@@ -17,12 +17,13 @@ export function LessonClassPicker({
   onPrepared,
 }: {
   title: string;
-  onPrepared: (lesson: SchoolLesson) => void;
+  onPrepared: (lesson: SchoolLesson, enableTTS: boolean) => void;
 }) {
   const [desk, setDesk] = useState<DeskAccount | null>(null);
   const [classGroupId, setClassGroupId] = useState('');
   const [grade, setGrade] = useState('');
   const [subject, setSubject] = useState('');
+  const [enableTTS, setEnableTTS] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   useEffect(() => {
@@ -83,6 +84,22 @@ export function LessonClassPicker({
         maxLength={40}
         onChange={(e) => setSubject(e.target.value)}
       />
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4"
+          checked={enableTTS}
+          disabled={pending}
+          onChange={(event) => setEnableTTS(event.target.checked)}
+          aria-describedby="school-narration-description"
+        />
+        <span>
+          生成旁白音频
+          <span id="school-narration-description" className="block text-muted-foreground">
+            默认保留讲解稿。勾选后为本课生成云端配音，可能产生额外费用。
+          </span>
+        </span>
+      </label>
       {error ? (
         <p role="alert" className="text-destructive">
           {error}
@@ -108,7 +125,7 @@ export function LessonClassPicker({
             });
             const body = await response.json();
             if (!response.ok) throw new Error(body.error || '创建课程失败');
-            onPrepared(body);
+            onPrepared(body, enableTTS);
           } catch (err) {
             setError(err instanceof Error ? err.message : '创建课程失败');
           } finally {

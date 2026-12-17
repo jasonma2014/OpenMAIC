@@ -1256,7 +1256,9 @@ function GenerationPreviewContent() {
     return (
       <LessonClassPicker
         title={extractTopicFromRequirement(session.requirements.requirement)}
-        onPrepared={(schoolLesson) => persistSession({ ...session, schoolLesson })}
+        onPrepared={(schoolLesson, schoolNarrationEnabled) =>
+          persistSession({ ...session, schoolLesson, schoolNarrationEnabled })
+        }
       />
     );
   }

@@ -60,6 +60,7 @@ export interface PlaybackEngineCallbacks {
 
   /** Get current playback speed multiplier (e.g. 1, 1.5, 2) */
   getPlaybackSpeed?: () => number;
+  canAutoSynthesizeNarration?: () => boolean;
 
   onComplete?: () => void;
 }

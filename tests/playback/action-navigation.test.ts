@@ -258,6 +258,35 @@ describe('PlaybackEngine action navigation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('uses the reading timer when the lesson opts out of automatic cloud narration', async () => {
+    vi.useFakeTimers();
+    const settings = useSettingsStore.getState();
+    useSettingsStore.setState({
+      ttsEnabled: true,
+      ttsProviderId: 'qwen-tts',
+      ttsProvidersConfig: {
+        ...settings.ttsProvidersConfig,
+        'qwen-tts': { ...settings.ttsProvidersConfig['qwen-tts'], apiKey: 'test-key', enabled: true },
+      },
+    });
+    try {
+      const { engine: actionEngine } = createActionEngine();
+      const { player } = createAudioPlayer();
+      const onComplete = vi.fn();
+      const engine = new PlaybackEngine([scene([speech('a', '讲解稿。')])], actionEngine, player, {
+        canAutoSynthesizeNarration: () => false,
+        onComplete,
+      });
+
+      engine.start();
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(onComplete).toHaveBeenCalledOnce();
+    } finally {
+      useSettingsStore.setState(settings);
+    }
+  });
+
   it('rejects invalid and unsafe jump targets', async () => {
     const { engine: actionEngine } = createActionEngine();
     const { player } = createAudioPlayer();
