@@ -816,28 +816,38 @@ export async function buildPptxBlob(
 
       // ── LINE ──
       else if (el.type === 'line') {
-        const path = getLineElementPath(el);
+        const path = toPoints(getLineElementPath(el));
+        if (path.length < 2) continue;
         const { minX, maxX, minY, maxY } = getElementRange(el);
+        const spanX = maxX - minX;
+        const spanY = maxY - minY;
+        if (![minX, minY, spanX, spanY].every(Number.isFinite) || (!spanX && !spanY)) continue;
+        // DrawingML custom paths need positive extents even for an axis-aligned
+        // line. Center the unused axis without changing the visible endpoints.
+        const pathWidth = Math.max(1, spanX);
+        const pathHeight = Math.max(1, spanY);
+        const left = minX - (pathWidth - spanX) / 2;
+        const top = minY - (pathHeight - spanY) / 2;
         // Custom geometry points are relative to its bounding box, which need
         // not begin at the element origin (negative controls / offset endpoints).
-        const points = formatPoints(toPoints(path), ratioPx2Inch, undefined, {
-          x: minX - el.left,
-          y: minY - el.top,
+        const points = formatPoints(path, ratioPx2Inch, undefined, {
+          x: left - el.left,
+          y: top - el.top,
         });
         const c = formatColor(el.color);
 
         const lineOptions: pptxgen.ShapeProps = {
-          x: minX / ratioPx2Inch,
-          y: minY / ratioPx2Inch,
-          w: (maxX - minX) / ratioPx2Inch,
-          h: (maxY - minY) / ratioPx2Inch,
+          x: left / ratioPx2Inch,
+          y: top / ratioPx2Inch,
+          w: pathWidth / ratioPx2Inch,
+          h: pathHeight / ratioPx2Inch,
           line: {
             color: c.color,
             transparency: (1 - c.alpha) * 100,
             width: el.width / ratioPx2Pt,
             dashType: dashTypeMap[el.style] as 'solid' | 'dash' | 'sysDot',
-            beginArrowType: el.points[0] ? 'arrow' : 'none',
-            endArrowType: el.points[1] ? 'arrow' : 'none',
+            beginArrowType: el.points[0] === 'dot' ? 'oval' : el.points[0] || 'none',
+            endArrowType: el.points[1] === 'dot' ? 'oval' : el.points[1] || 'none',
           },
           points,
         };

@@ -13,6 +13,26 @@ describe('PPTX line geometry', () => {
     points: number[][];
   }>([
     {
+      name: 'horizontal line with a positive path height',
+      line: { end: [40, 0], points: ['dot', 'arrow'] },
+      origin: [952500, 947737],
+      size: [381000, 9525],
+      points: [
+        [0, 4763],
+        [381000, 4763],
+      ],
+    },
+    {
+      name: 'vertical broken bond with an upward endpoint',
+      line: { end: [0, -40] },
+      origin: [947737, 571500],
+      size: [9525, 381000],
+      points: [
+        [4763, 381000],
+        [4763, 0],
+      ],
+    },
+    {
       name: 'quadratic curve with a nonzero height',
       line: { curve: [20, 60] },
       origin: [952500, 952500],
@@ -106,5 +126,9 @@ describe('PPTX line geometry', () => {
     expect(coordinates('a:ext', 'cx', 'cy')).toEqual([size]);
     expect(coordinates('a:path', 'w', 'h')).toEqual([size]);
     expect(coordinates('a:pt', 'x', 'y')).toEqual(points);
+    if (line.points?.[0] === 'dot') {
+      expect(shape.getElementsByTagName('a:headEnd')[0].getAttribute('type')).toBe('oval');
+      expect(shape.getElementsByTagName('a:tailEnd')[0].getAttribute('type')).toBe('arrow');
+    }
   });
 });

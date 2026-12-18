@@ -1,5 +1,6 @@
 import tinycolor from 'tinycolor2';
 import type { PPTElement, PPTLineElement } from '@openmaic/dsl';
+import { getLinePath } from '@openmaic/dsl';
 
 interface RotatedElementData {
   left: number;
@@ -40,32 +41,13 @@ export const getRectRotatedRange = (element: RotatedElementData) => {
   };
 };
 
-// Preserve the existing endpoint-offset routing rule. Using the expanded
-// bounds here would let a control point change the double elbow's direction.
-const isHorizontalElbow = (start: number[], end: number[]) =>
-  Math.max(start[0], end[0]) >= Math.max(start[1], end[1]);
-
 export const getElementRange = (element: PPTElement) => {
   let minX: number, maxX: number, minY: number, maxY: number;
 
   if (element.type === 'line') {
-    const xs = [element.start[0], element.end[0]];
-    const ys = [element.start[1], element.end[1]];
-    // Follow the same path-variant precedence as getLineElementPath. Bezier
-    // control hulls conservatively enclose the curve; elbows use drawn vertices.
-    if (element.broken) {
-      xs.push(element.broken[0]);
-      ys.push(element.broken[1]);
-    } else if (element.broken2) {
-      if (isHorizontalElbow(element.start, element.end)) xs.push(element.broken2[0]);
-      else ys.push(element.broken2[1]);
-    } else if (element.curve) {
-      xs.push(element.curve[0]);
-      ys.push(element.curve[1]);
-    } else if (element.cubic) {
-      xs.push(element.cubic[0][0], element.cubic[1][0]);
-      ys.push(element.cubic[0][1], element.cubic[1][1]);
-    }
+    const { points } = getLinePath(element);
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
     minX = element.left + Math.min(...xs);
     maxX = element.left + Math.max(...xs);
     minY = element.top + Math.min(...ys);
@@ -92,25 +74,11 @@ export const getTableSubThemeColor = (themeColor: string) => {
 };
 
 export const getLineElementPath = (element: PPTLineElement) => {
-  const startArr = Array.isArray(element.start) ? element.start : [0, 0];
-  const endArr = Array.isArray(element.end) ? element.end : [100, 100];
-  const start = startArr.join(',');
-  const end = endArr.join(',');
-  if (element.broken) {
-    const mid = element.broken.join(',');
-    return `M${start} L${mid} L${end}`;
-  } else if (element.broken2) {
-    if (isHorizontalElbow(startArr, endArr))
-      return `M${start} L${element.broken2[0]},${startArr[1]} L${element.broken2[0]},${endArr[1]} ${end}`;
-    return `M${start} L${startArr[0]},${element.broken2[1]} L${endArr[0]},${element.broken2[1]} ${end}`;
-  } else if (element.curve) {
-    const mid = element.curve.join(',');
-    return `M${start} Q${mid} ${end}`;
-  } else if (element.cubic) {
-    const [c1, c2] = element.cubic;
-    const p1 = c1.join(',');
-    const p2 = c2.join(',');
-    return `M${start} C${p1} ${p2} ${end}`;
+  const { kind, points } = getLinePath(element);
+  const [start, ...rest] = points.map((point) => point.join(','));
+  if (kind === 'polyline') {
+    if (rest.length === 3) return `M${start} L${rest[0]} L${rest[1]} ${rest[2]}`;
+    return `M${start} L${rest.join(' L')}`;
   }
-  return `M${start} L${end}`;
+  return `M${start} ${kind === 'quadratic' ? 'Q' : 'C'}${rest.join(' ')}`;
 };

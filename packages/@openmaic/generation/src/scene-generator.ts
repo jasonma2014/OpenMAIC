@@ -59,6 +59,7 @@ import { isAbortError } from './generation-retry.js';
 import { generatePBLV2ProjectSingleCall } from './pbl/planner-single-call.js';
 import { PlannerV2Error } from './pbl/planner-core.js';
 import type { PBLPlannerV2Input } from './pbl/types.js';
+import { repairSlideLayout } from './slide-layout.js';
 
 function isGeneratedMediaPlaceholder(value: string | undefined): value is string {
   return !!value && /^gen_(img|vid)_[\w-]+$/i.test(value);
@@ -823,11 +824,16 @@ async function generateSlideContent(
   log.debug(`After video reference normalization: ${videoNormalizedElements.length} elements`);
 
   // Process elements, assign unique IDs
-  const processedElements: PPTElement[] = videoNormalizedElements.map((el) => ({
+  const positionedElements = videoNormalizedElements.map((el) => ({ ...el, rotate: 0 })) as PPTElement[];
+  // Editor-directed regeneration must preserve deliberate placements in the
+  // baseline. Layout correction applies to newly generated slides only.
+  const checkedElements = editDirective || baselineContent
+    ? positionedElements
+    : await repairSlideLayout(positionedElements, canvasWidth, canvasHeight, aiCall, log);
+  const processedElements: PPTElement[] = checkedElements.map((el) => ({
     ...el,
     id: `${el.type}_${nanoid(8)}`,
-    rotate: 0,
-  })) as PPTElement[];
+  }));
 
   // Process background
   let background: SlideBackground | undefined;

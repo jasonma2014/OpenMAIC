@@ -13,6 +13,27 @@ describe('toPoints', () => {
     expect(points[0]).toMatchObject({ type: 'M', x: 0, y: 0 });
   });
 
+  test('converts relative and shorthand segments without changing their coordinates', () => {
+    const points = toPoints('M 20 20 h 20 v 10 q 10 5 20 0 t 20 0 z');
+    expect(points).toMatchObject([
+      { type: 'M', x: 20, y: 20 },
+      { type: 'L', x: 40, y: 20 },
+      { type: 'L', x: 40, y: 30 },
+      { type: 'Q', x: 60, y: 30, curve: { x1: 50, y1: 35 } },
+      { type: 'Q', x: 80, y: 30, curve: { x1: 70, y1: 25 } },
+      { close: true },
+    ]);
+  });
+
+  test('preserves a collinear curve that extends beyond its endpoint', () => {
+    expect(toPoints('M 0 20 Q 100 20 40 20')[1]).toMatchObject({
+      type: 'Q',
+      x: 40,
+      y: 20,
+      curve: { x1: 100, y1: 20 },
+    });
+  });
+
   test('returns [] for a malformed path so the export does not crash', () => {
     // Real-world malformed path observed in an imported course manifest:
     // upstream LLM produced "alert" instead of an "A" arc command.

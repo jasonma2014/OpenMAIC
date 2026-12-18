@@ -1,4 +1,4 @@
-import { SVGPathData } from 'svg-pathdata';
+import { SVGPathData, SVGPathDataTransformer } from 'svg-pathdata';
 import arcToBezier from 'svg-arc-to-cubic-bezier';
 import { createLogger } from '@/lib/logger';
 
@@ -44,7 +44,12 @@ export type SvgPath = ReturnType<typeof parseSvgPath>;
 export const toPoints = (d: string) => {
   let pathData: SVGPathData;
   try {
-    pathData = new SVGPathData(d);
+    // DrawingML coordinates are absolute. Expand shorthand segments before
+    // conversion so relative paths and H/V/S/T commands keep their geometry.
+    pathData = new SVGPathData(d)
+      .toAbs()
+      .transform(SVGPathDataTransformer.NORMALIZE_HVZ(false, true, true, false))
+      .normalizeST();
   } catch (err) {
     log.warn(`Failed to parse SVG path "${d}":`, err);
     return [];

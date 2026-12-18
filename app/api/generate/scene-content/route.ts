@@ -332,6 +332,7 @@ export async function POST(req: NextRequest) {
       resolvedVisionImages,
       agents,
       languageDirective,
+      logger: log,
       targetLanguage: userLocale || undefined,
       userRequirements: requirements,
       allowProceduralSkill: vocationalActive,

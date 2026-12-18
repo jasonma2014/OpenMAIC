@@ -695,6 +695,7 @@ export async function generateClassroom(
               generateSceneContent(safeOutline, contentCall.aiCall, {
                 agents,
                 languageDirective,
+                logger: log,
                 allowProceduralSkill: vocationalActive,
                 ...(safeOutline.type === 'pbl'
                   ? {
