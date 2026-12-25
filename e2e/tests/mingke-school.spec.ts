@@ -582,6 +582,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       .getByRole('navigation', { name: '学校功能' })
       .getByRole('link', { name: '课程与备课' })
       .click();
+    await page.getByRole('tab', { name: '校内课程库' }).click();
     await page.getByLabel('筛选年级').fill('三年级');
     await page.getByLabel('筛选科目').fill('数学');
     await page.getByRole('button', { name: '复制到所选班级' }).click();

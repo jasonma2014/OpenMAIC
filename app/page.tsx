@@ -142,6 +142,37 @@ const initialFormState: FormState = {
   vocationalTestMode: false,
 };
 
+const requiredBriefFields = ['grade', 'objectives'] as const;
+const optionalBriefFields = ['textbook', 'periods', 'baseline'] as const;
+type BriefField = (typeof requiredBriefFields)[number] | (typeof optionalBriefFields)[number];
+
+function LessonFieldLabel({
+  field,
+  required,
+}: {
+  field: BriefField | 'topic';
+  required: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <label
+      htmlFor={`lesson-${field}`}
+      className="flex items-baseline gap-1.5 text-[13px] font-medium"
+    >
+      {t(`upload.${field}`)}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'text-xs font-normal',
+          required ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground',
+        )}
+      >
+        {t(required ? 'upload.required' : 'upload.optional')}
+      </span>
+    </label>
+  );
+}
+
 function HomePage() {
   const { t } = useI18n();
   const brand = useBrand();
@@ -151,6 +182,7 @@ function HomePage() {
     !saasMode ||
     (session.status === 'signed-in' &&
       (session.account.role === 'teacher' || session.account.role === 'org_admin'));
+  const teacherWorkspace = saasMode && showGenerator;
   const needsQuote =
     saasMode &&
     session.status === 'signed-in' &&
@@ -245,8 +277,9 @@ function HomePage() {
     if (briefRestoredRef.current || session.status !== 'signed-in' || !session.account.lessonBrief)
       return;
     briefRestoredRef.current = true;
-    const saved = session.account.lessonBrief;
-    setForm((prev) => (prev.grade || prev.objectives ? prev : { ...prev, ...saved }));
+    // Keep last lesson's optional context out of a new lesson's collapsed fields.
+    const { grade, objectives } = session.account.lessonBrief;
+    setForm((prev) => (prev.grade || prev.objectives ? prev : { ...prev, grade, objectives }));
   }, [session]);
   useEffect(() => {
     if (draftRestoredRef.current) return;
@@ -606,6 +639,23 @@ function HomePage() {
     }));
   };
 
+  const briefComplete = requiredBriefFields.every((key) => form[key].trim());
+  const filledExtras = optionalBriefFields.filter((key) => form[key].trim());
+
+  const renderBriefField = (key: BriefField, required: boolean) => (
+    <div key={key} className="min-w-0 space-y-1">
+      <LessonFieldLabel field={key} required={required} />
+      <input
+        id={`lesson-${key}`}
+        required={required}
+        value={form[key]}
+        onChange={(e) => updateForm(key, e.target.value)}
+        placeholder={t(`upload.${key}Example`)}
+        className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      />
+    </div>
+  );
+
   const handleGenerate = async () => {
     // No model/provider guard here: generation is gated by `canGenerate`
     // (requires a usable provider), and under the #580 invariant a usable
@@ -616,7 +666,7 @@ function HomePage() {
       setError(t('upload.requirementRequired'));
       return;
     }
-    if (saasMode && (!form.grade.trim() || !form.objectives.trim())) {
+    if (saasMode && !briefComplete) {
       setError(t('upload.lessonBriefRequired'));
       return;
     }
@@ -751,7 +801,7 @@ function HomePage() {
 
   const canGenerate =
     !!form.requirement.trim() &&
-    (!saasMode || (!!form.grade.trim() && !!form.objectives.trim())) &&
+    (!saasMode || briefComplete) &&
     (hasUsableProvider ||
       (session.status === 'signed-in' &&
         (session.account.role === 'teacher' || session.account.role === 'org_admin'))) &&
@@ -889,10 +939,16 @@ function HomePage() {
         initial={heroEnter({ opacity: 0, y: 20 })}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: 'easeOut' }}
-        className={cn('relative z-20 w-full max-w-[800px] flex flex-col items-center mt-[10vh]')}
+        className={cn(
+          'relative z-20 flex w-full flex-col items-center',
+          teacherWorkspace ? 'max-w-5xl' : 'mt-[10vh] max-w-[800px]',
+        )}
       >
         {/* ── Logo ── */}
-        <div className="relative" data-pro-morph="lockup">
+        <div
+          className={cn('relative', teacherWorkspace && 'mb-3 self-start')}
+          data-pro-morph="lockup"
+        >
           <motion.div
             initial={heroEnter({ opacity: 0, scale: 0.9 })}
             animate={{ opacity: 1, scale: 1 }}
@@ -904,7 +960,7 @@ function HomePage() {
             }}
             className="mb-2"
           >
-            <BrandLockup size="hero" />
+            <BrandLockup size={teacherWorkspace ? 'header' : 'hero'} />
           </motion.div>
           {workbenchEntryEnabled ? (
             <div
@@ -917,14 +973,16 @@ function HomePage() {
         </div>
 
         {/* ── Slogan ── */}
-        <motion.p
-          initial={heroEnter({ opacity: 0 })}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.25 }}
-          className="text-sm text-muted-foreground/60 mb-8"
-        >
-          {t('home.slogan')}
-        </motion.p>
+        {!teacherWorkspace && (
+          <motion.p
+            initial={heroEnter({ opacity: 0 })}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.25 }}
+            className="text-sm text-muted-foreground/60 mb-8"
+          >
+            {t('home.slogan')}
+          </motion.p>
+        )}
 
         {/* ── Unified input area ── */}
         <motion.div
@@ -933,7 +991,6 @@ function HomePage() {
           transition={{ delay: 0.35 }}
           className="w-full"
         >
-          {saasMode && session.status === 'signed-in' ? <SchoolDesk /> : null}
           {!showGenerator && session.status !== 'signed-in' ? (
             <SaasEntryCard loading={session.status === 'loading'} student={false} />
           ) : null}
@@ -952,50 +1009,48 @@ function HomePage() {
               </div>
             </div>
 
-            {/* Textarea */}
+            {/* Lesson brief */}
             {saasMode ? (
-              <div className="grid grid-cols-2 gap-2 px-4 pb-2">
-                <input
-                  value={form.grade}
-                  onChange={(e) => updateForm('grade', e.target.value)}
-                  placeholder={t('upload.grade')}
-                  className="rounded-md border bg-transparent px-2 py-1 text-[13px]"
-                />
-                <input
-                  value={form.textbook}
-                  onChange={(e) => updateForm('textbook', e.target.value)}
-                  placeholder={t('upload.textbook')}
-                  className="rounded-md border bg-transparent px-2 py-1 text-[13px]"
-                />
-                <input
-                  value={form.periods}
-                  onChange={(e) => updateForm('periods', e.target.value)}
-                  placeholder={t('upload.periods')}
-                  className="rounded-md border bg-transparent px-2 py-1 text-[13px]"
-                />
-                <input
-                  value={form.baseline}
-                  onChange={(e) => updateForm('baseline', e.target.value)}
-                  placeholder={t('upload.baseline')}
-                  className="rounded-md border bg-transparent px-2 py-1 text-[13px]"
-                />
-                <input
-                  value={form.objectives}
-                  onChange={(e) => updateForm('objectives', e.target.value)}
-                  placeholder={t('upload.objectives')}
-                  className="col-span-2 rounded-md border bg-transparent px-2 py-1 text-[13px]"
-                />
+              <div className="grid gap-2 px-4 pt-2">
+                <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_2fr]">
+                  {requiredBriefFields.map((key) => renderBriefField(key, true))}
+                </div>
+                <LessonFieldLabel field="topic" required />
               </div>
             ) : null}
             <textarea
               ref={textareaRef}
-              placeholder={t('upload.requirementPlaceholder')}
-              className="w-full resize-none border-0 bg-transparent px-4 pt-1 pb-2 text-[13px] leading-relaxed placeholder:text-muted-foreground/40 focus:outline-none min-h-[140px] max-h-[300px]"
+              id="lesson-topic"
+              required={saasMode}
+              placeholder={t(saasMode ? 'upload.topicExample' : 'upload.requirementPlaceholder')}
+              className={cn(
+                'bg-transparent text-[13px] leading-relaxed',
+                teacherWorkspace
+                  ? 'mx-4 mt-1 mb-2 w-[calc(100%-2rem)] min-h-[88px] max-h-[220px] resize-y rounded-md border px-2.5 py-1.5 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring'
+                  : 'w-full min-h-[140px] max-h-[300px] resize-none border-0 px-4 pt-1 pb-2 placeholder:text-muted-foreground/40 focus:outline-none',
+              )}
               value={form.requirement}
               onChange={(e) => updateForm('requirement', e.target.value)}
               onKeyDown={handleKeyDown}
               rows={4}
             />
+
+            {saasMode && (
+              <details className="group mx-4 mb-2">
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm py-1 text-[13px] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <ChevronRight aria-hidden="true" className="size-3.5 group-open:rotate-90" />
+                  {t('upload.extraDetails')}
+                  <span className="text-xs">
+                    {filledExtras.length
+                      ? filledExtras.map((key) => t(`upload.${key}`)).join(' · ')
+                      : t('upload.optional')}
+                  </span>
+                </summary>
+                <div className="mt-1 grid gap-x-4 gap-y-2 md:grid-cols-3">
+                  {optionalBriefFields.map((key) => renderBriefField(key, false))}
+                </div>
+              </details>
+            )}
 
             {needsQuote ? <LessonQuote onSufficient={acceptQuote} /> : null}
 
@@ -1126,6 +1181,11 @@ function HomePage() {
             </motion.div>
           )}
         </AnimatePresence>
+        {saasMode && session.status === 'signed-in' ? (
+          <div className={cn('w-full', teacherWorkspace && 'mt-6')}>
+            <SchoolDesk />
+          </div>
+        ) : null}
         {session.status !== 'signed-in' ||
         session.account.role === 'teacher' ||
         session.account.role === 'org_admin' ? (

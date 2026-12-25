@@ -3,12 +3,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, GraduationCap, Network, Users, Wallet, Settings2, School } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronRight,
+  Clock3,
+  GraduationCap,
+  Network,
+  Users,
+  Wallet,
+  Settings2,
+  School,
+} from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
+import type { SchoolGenerationJob } from '@/lib/saas/generation-jobs';
 import { isUniversityModePublic } from '@/lib/config/feature-flags';
 import { SchoolLibrary } from './school-library';
 import { RosterImport } from './roster-import';
@@ -28,7 +40,7 @@ interface DeskState {
   classes: Array<{ id: string; name: string; adminName: string; adminUserId: string }>;
   members: Array<{ userId: string; name: string; email: string; role: string }>;
   requests: Array<{ id: string; name: string; email: string; role: string; createdAt: number }>;
-  generations: Array<{ stageId: string; title: string; status: string }>;
+  generations: Array<Pick<SchoolGenerationJob, 'stageId' | 'status'> & { title: string }>;
   isTest: boolean;
   courses: Array<{
     courseId: string;
@@ -40,6 +52,13 @@ interface DeskState {
 }
 
 export type SchoolView = 'home' | 'classes' | 'members' | 'wallet' | 'settings' | 'knowledge';
+
+const generationStatus = {
+  queued: { label: '等待执行', color: 'text-muted-foreground' },
+  running: { label: '正在生成', color: 'text-primary' },
+  succeeded: { label: '已完成', color: 'text-emerald-700 dark:text-emerald-400' },
+  failed: { label: '生成未完成', color: 'text-destructive' },
+};
 
 export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
   const { t } = useI18n();
@@ -106,8 +125,15 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
     return body;
   }
 
-  if (!desk)
-    return view === 'home' ? null : (
+  if (!desk) {
+    if (view === 'home') {
+      return (
+        <p role="status" className="rounded-xl border bg-background/90 px-4 py-3 text-sm text-muted-foreground">
+          {loading ? '正在读取备课进度和校内课程库…' : '暂时无法读取备课进度和校内课程库。'}
+        </p>
+      );
+    }
+    return (
       <div className="rounded-2xl border bg-background p-8 text-center">
         <p className="text-muted-foreground">
           {loading ? '正在读取学校信息…' : error || '请先登录后管理学校'}
@@ -119,6 +145,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
         )}
       </div>
     );
+  }
 
   const menus = [
     {
@@ -160,45 +187,51 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
   ];
   const allowed = menus.some((item) => item.id === view && item.visible);
   const current = menus.find((item) => item.id === view);
+  const teacherHome = view === 'home' && !!desk.orgId && !!desk.role && desk.role !== 'student';
+  const schoolNavigation = (
+    <nav
+      aria-label="学校功能"
+      className={`flex flex-wrap gap-1 border-border/60 bg-muted/30 px-3 py-2 ${teacherHome ? 'border-t' : 'border-y'}`}
+    >
+      {menus
+        .filter((item) => item.visible)
+        .map(({ id, href, label, icon: Icon }) => (
+          <Link
+            key={id}
+            href={href}
+            aria-current={view === id ? 'page' : undefined}
+            className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors ${view === id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+          >
+            <Icon size={16} aria-hidden="true" />
+            {label}
+            {id === 'members' && desk.requests.length > 0 && (
+              <span className="rounded-full bg-primary/15 px-1.5 text-xs">
+                {desk.requests.length}
+              </span>
+            )}
+          </Link>
+        ))}
+    </nav>
+  );
 
   return (
-    <div className="mb-6 w-full overflow-hidden rounded-2xl border border-border/60 bg-background/90 text-sm shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <School size={19} />
-          </span>
-          <div>
-            <p className="font-semibold">{desk.orgName || '我的学校'}</p>
-            <p className="text-xs text-muted-foreground">
-              {desk.role ? t(`saas.role.${desk.role}`) : '加入学校，开始使用'}
-            </p>
+    <div className={`w-full overflow-hidden rounded-2xl border border-border/60 bg-background/90 text-sm shadow-sm ${teacherHome ? 'dark:bg-slate-900/80' : 'mb-6'}`}>
+      {!teacherHome && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <School size={19} />
+            </span>
+            <div>
+              <p className="font-semibold">{desk.orgName || '我的学校'}</p>
+              <p className="text-xs text-muted-foreground">
+                {desk.role ? t(`saas.role.${desk.role}`) : '加入学校，开始使用'}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-      <nav
-        aria-label="学校功能"
-        className="flex flex-wrap gap-1 border-y border-border/60 bg-muted/30 px-3 py-2"
-      >
-        {menus
-          .filter((item) => item.visible)
-          .map(({ id, href, label, icon: Icon }) => (
-            <Link
-              key={id}
-              href={href}
-              aria-current={view === id ? 'page' : undefined}
-              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors ${view === id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {label}
-              {id === 'members' && desk.requests.length > 0 && (
-                <span className="rounded-full bg-primary/15 px-1.5 text-xs">
-                  {desk.requests.length}
-                </span>
-              )}
-            </Link>
-          ))}
-      </nav>
+      )}
+      {!teacherHome && schoolNavigation}
       <div className="space-y-5 p-5 sm:p-6">
         {!allowed ? (
           <p role="alert" className="py-8 text-center text-muted-foreground">
@@ -240,35 +273,55 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                 </p>
               ))}
 
-            {view === 'home' && desk.generations?.length ? (
-              <section className="space-y-2">
-                <h2 className="font-medium">备课进度</h2>
-                {desk.generations.map((job) => (
-                  <p key={job.stageId}>
-                    <Link
-                      className="text-primary underline"
-                      href={`/generation/${encodeURIComponent(job.stageId)}`}
-                    >
-                      {job.title}
-                    </Link>
-                    {' · '}
-                    {job.status === 'succeeded'
-                      ? '已完成，可试听修改'
-                      : job.status === 'failed'
-                        ? '生成未完成'
-                        : '正在生成'}
-                  </p>
-                ))}
-              </section>
-            ) : null}
-
-            {view === 'home' && desk.orgId && desk.role && desk.role !== 'student' ? (
-              <SchoolLibrary
-                key={desk.orgId}
-                classes={desk.classes.filter(
-                  (group) => desk.role === 'org_admin' || group.adminUserId === desk.userId,
-                )}
-              />
+            {teacherHome ? (
+              <Tabs key={desk.orgId} defaultValue="progress" className="gap-4">
+                <TabsList aria-label="备课与课程" className="w-full sm:w-fit">
+                  <TabsTrigger value="progress">
+                    <Clock3 aria-hidden="true" />
+                    备课进度
+                  </TabsTrigger>
+                  <TabsTrigger value="library">
+                    <BookOpen aria-hidden="true" />
+                    校内课程库
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="progress">
+                  {desk.generations.length ? (
+                    <ul className="max-h-80 divide-y overflow-y-auto rounded-xl border">
+                      {desk.generations.map((job) => {
+                        const status = generationStatus[job.status];
+                        return (
+                          <li key={job.stageId}>
+                            <Link
+                              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 hover:bg-muted/50 focus-visible:bg-muted/50 sm:px-4"
+                              href={`/generation/${encodeURIComponent(job.stageId)}`}
+                            >
+                              <span className="min-w-0 flex-1 break-words font-medium">
+                                {job.title}
+                              </span>
+                              <span className={`shrink-0 text-xs ${status.color}`}>
+                                {status.label}
+                              </span>
+                              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="rounded-xl border border-dashed px-4 py-6 text-muted-foreground">
+                      开始备课后，生成进度会显示在这里。
+                    </p>
+                  )}
+                </TabsContent>
+                <TabsContent value="library" forceMount className="data-[state=inactive]:hidden">
+                  <SchoolLibrary
+                    classes={desk.classes.filter(
+                      (group) => desk.role === 'org_admin' || group.adminUserId === desk.userId,
+                    )}
+                  />
+                </TabsContent>
+              </Tabs>
             ) : null}
 
             {view === 'settings' && desk.kind === 'teacher' ? (
@@ -585,6 +638,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
           </p>
         ) : null}
       </div>
+      {teacherHome && schoolNavigation}
     </div>
   );
 }

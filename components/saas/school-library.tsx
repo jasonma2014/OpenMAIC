@@ -52,9 +52,7 @@ export function SchoolLibrary({ classes }: { classes: Array<{ id: string; name: 
     }
   };
   return (
-    <section className="space-y-3 rounded-xl border p-4">
-      <h2 className="font-semibold">校内课程库</h2>
-      <p className="text-sm text-muted-foreground">筛选课程，复制到你管理的班级后修改使用。</p>
+    <div className="space-y-3">
       <div className="flex gap-2">
         <Input
           aria-label="筛选年级"
@@ -157,6 +155,6 @@ export function SchoolLibrary({ classes }: { classes: Array<{ id: string; name: 
           ) : null}
         </article>
       ))}
-    </section>
+    </div>
   );
 }

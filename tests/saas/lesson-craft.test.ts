@@ -26,6 +26,15 @@ describe('lesson brief', () => {
     expect(() => assertLessonBrief({ ...brief, objectives: '' })).toThrow(LessonCraftError);
   });
 
+  it('omits empty optional fields from the generation prompt', () => {
+    const minimal = assertLessonBrief({ grade: '大二', objectives: '能解释晶界的作用' });
+    const text = composeLessonRequirement(minimal, '晶界与强度');
+    expect(text).toContain('年级：大二');
+    expect(text).toContain('教学目标：能解释晶界的作用');
+    expect(text).toContain('课题：晶界与强度');
+    expect(text).not.toMatch(/教材：|课时：|学生基础：/);
+  });
+
   it('puts the brief into the shared class requirement', () => {
     const text = composeLessonRequirement(brief, '什么是分数');
     expect(text).toContain('三年级');
