@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
   try {
     const actor = await saasPrincipalFromHeaders(req.headers);
     if (!actor) return apiError('UNAUTHENTICATED', 401, '请先登录');
+    if (actor.role === 'student') return apiError('INVALID_REQUEST', 403, '没有权限查看课程库');
     const lessons = await listSchoolLessons(await openSaasDb(), actor, {
       grade: req.nextUrl.searchParams.get('grade') ?? '',
       subject: req.nextUrl.searchParams.get('subject') ?? '',
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
   try {
     const actor = await saasPrincipalFromHeaders(req.headers);
     if (!actor) return apiError('UNAUTHENTICATED', 401, '请先登录');
+    if (actor.role === 'student') return apiError('INVALID_REQUEST', 403, '没有权限管理课程库');
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return apiError('INVALID_REQUEST', 400, '课程库操作格式不正确');
     const db = await openSaasDb();

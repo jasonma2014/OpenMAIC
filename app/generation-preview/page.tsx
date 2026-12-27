@@ -2,6 +2,8 @@
 
 import { useEffect, useState, Suspense, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useI18n } from '@/lib/hooks/use-i18n';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle2, Sparkles, AlertCircle, AlertTriangle, ArrowLeft, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,8 +25,13 @@ import { LessonQuote } from '@/components/saas/lesson-quote';
 import { LessonClassPicker } from '@/components/saas/lesson-class-picker';
 import { SchoolGenerationProgress } from '@/components/saas/school-generation-progress';
 import { useSaasMode } from '@/components/saas/saas-mode';
-import { useI18n } from '@/lib/hooks/use-i18n';
-import { refreshBalanceAfterSpend, useSaasSession } from '@/lib/saas/use-saas-session';
+import { startSchoolLessonGeneration } from '@/lib/saas/client-generation';
+import { resolvePreparationAccess } from '@/lib/saas/workspace-access';
+import {
+  refreshBalanceAfterSpend,
+  refreshSaasSession,
+  useSaasSession,
+} from '@/lib/saas/use-saas-session';
 import {
   fetchSceneActions,
   fetchSceneContent,
@@ -130,6 +137,7 @@ function GenerationPreviewContent() {
 
   const [session, setSession] = useState<GenerationSessionState | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [saasIdentityChecked, setSaasIdentityChecked] = useState(!saasMode);
   const [error, setError] = useState<string | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isComplete] = useState(false);
@@ -266,6 +274,26 @@ function GenerationPreviewContent() {
       clearOutlineReviewTimer();
     };
   }, []);
+
+  // Validate the saved client snapshot before mounting any generator: logouts,
+  // expired cookies, or a school switch in another tab must turn this into a
+  // sign-in or no-access state instead of exposing the previous lesson.
+  useEffect(() => {
+    if (!saasMode) {
+      setSaasIdentityChecked(true);
+      return;
+    }
+    let active = true;
+    setSaasIdentityChecked(false);
+    void refreshSaasSession()
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setSaasIdentityChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [saasMode]);
 
   // Get API credentials from localStorage
   const getApiHeaders = () => {
@@ -1222,6 +1250,81 @@ function GenerationPreviewContent() {
     void startGeneration(confirmedSession);
   };
 
+  if (saasMode) {
+    if (!saasIdentityChecked) {
+      return (
+        <div className="flex min-h-[100dvh] w-full items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('common.loading')}
+          </p>
+        </div>
+      );
+    }
+    const access = resolvePreparationAccess(saasSession);
+    if (access === 'loading') {
+      return (
+        <div className="flex min-h-[100dvh] w-full items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('common.loading')}
+          </p>
+        </div>
+      );
+    }
+    if (access === 'signed-out') {
+      return (
+        <div className="flex min-h-[100dvh] w-full items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+          <Card className="w-full max-w-md p-8">
+            <div className="space-y-4 text-center">
+              <AlertCircle className="mx-auto size-10 text-muted-foreground" />
+              <h2 className="text-xl font-semibold">{t('saas.signInToPrepare')}</h2>
+              <p className="text-sm text-muted-foreground">{t('saas.signInToPrepareHint')}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button asChild>
+                  <Link href="/login">{t('saas.loginTitle')}</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/register/teacher">{t('saas.register-teacherTitle')}</Link>
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+    if (access === 'student') {
+      return (
+        <div className="flex min-h-[100dvh] w-full items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+          <Card className="w-full max-w-md p-8">
+            <div className="space-y-4 text-center">
+              <AlertCircle className="mx-auto size-10 text-muted-foreground" />
+              <h2 className="text-xl font-semibold">{t('saas.teacherPageForbidden')}</h2>
+              <p className="text-sm text-muted-foreground">{t('saas.teacherPageForbiddenHint')}</p>
+              <Button asChild>
+                <Link href="/">{t('saas.backToStudentHome')}</Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+    if (access === 'unjoined') {
+      return (
+        <div className="flex min-h-[100dvh] w-full items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+          <Card className="w-full max-w-md p-8">
+            <div className="space-y-4 text-center">
+              <AlertCircle className="mx-auto size-10 text-muted-foreground" />
+              <h2 className="text-xl font-semibold">{t('saas.joinBeforePreparing')}</h2>
+              <p className="text-sm text-muted-foreground">{t('saas.joinBeforePreparingHint')}</p>
+              <Button asChild>
+                <Link href="/school/settings">{t('saas.goToSchoolSettings')}</Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+  }
+
   // Still loading session from sessionStorage
   if (!sessionLoaded) {
     return (
@@ -1256,14 +1359,17 @@ function GenerationPreviewContent() {
     return (
       <LessonClassPicker
         title={extractTopicFromRequirement(session.requirements.requirement)}
-        onPrepared={(schoolLesson, schoolNarrationEnabled) =>
-          persistSession({ ...session, schoolLesson, schoolNarrationEnabled })
-        }
+        initialNarration={session.schoolNarrationEnabled === true}
+        onPrepared={async (schoolLesson, schoolNarrationEnabled) => {
+          const nextSession = { ...session, schoolLesson, schoolNarrationEnabled };
+          await startSchoolLessonGeneration(schoolLesson.stageId, nextSession);
+          persistSession(nextSession);
+        }}
       />
     );
   }
   if (saasMode && session.schoolLesson) {
-    return <SchoolGenerationProgress stageId={session.schoolLesson.stageId} session={session} />;
+    return <SchoolGenerationProgress stageId={session.schoolLesson.stageId} />;
   }
 
   const activeStep =

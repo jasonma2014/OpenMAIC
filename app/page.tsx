@@ -104,6 +104,7 @@ import {
   readLastWorkspaceSessionId,
   workspaceResumeHref,
 } from '@/lib/workbench/workspace-session-memory';
+import { SaasHomePage } from '@/components/saas/teacher-home';
 
 const log = createLogger('Home');
 
@@ -173,7 +174,7 @@ function LessonFieldLabel({
   );
 }
 
-function HomePage() {
+function LegacyHomePage() {
   const { t } = useI18n();
   const brand = useBrand();
   const saasMode = useSaasMode();
@@ -2064,5 +2065,6 @@ function ClassroomCard({
 }
 
 export default function Page() {
-  return <HomePage />;
+  const saasMode = useSaasMode();
+  return saasMode ? <SaasHomePage /> : <LegacyHomePage />;
 }

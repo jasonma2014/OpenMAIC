@@ -5,8 +5,6 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import type { GenerationSessionState } from '@/app/generation-preview/types';
 import type { SchoolGenerationJob } from '@/lib/saas/generation-jobs';
-import { resolveSessionDocumentSources } from '@/lib/document/session-sources';
-import { loadDocumentBlob } from '@/lib/utils/image-storage';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
 
 const steps: Record<string, string> = {
@@ -23,9 +21,17 @@ const steps: Record<string, string> = {
   completed: '课程已完成，可以预览和修改',
 };
 
+/**
+ * Read-only progress for a school lesson.
+ *
+ * This component only ever sends GET. Refreshing, navigating back from a
+ * preview, or opening a saved record must not resubmit the lesson; starting a
+ * new lesson is done explicitly by the class picker, and retrying a failed
+ * job only after the teacher clicks the retry button below.
+ */
 export function SchoolGenerationProgress({
   stageId,
-  session,
+  session: _session,
 }: {
   stageId: string;
   session?: GenerationSessionState;
@@ -34,68 +40,39 @@ export function SchoolGenerationProgress({
   const [error, setError] = useState('');
   const [preparing, setPreparing] = useState('正在读取课程进度');
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [retryBaseAttempts, setRetryBaseAttempts] = useState(0);
+  const [retryError, setRetryError] = useState('');
+
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const url = `/api/saas/lessons/${encodeURIComponent(stageId)}/generation`;
     async function check() {
       try {
-        let response = await fetch(url, { cache: 'no-store' });
-        let body = await response.json();
-        if (!response.ok) throw new Error(body.error || '无法读取课程进度');
-        if (!body.job && session) {
-          setPreparing('正在读取备课资料');
-          let text = session.pdfText;
-          if (!text) {
-            const parts: string[] = [];
-            for (const source of resolveSessionDocumentSources(session)) {
-              const blob = await loadDocumentBlob(source.storageKey);
-              if (!(blob instanceof Blob)) throw new Error('备课资料已失效，请返回首页重新上传');
-              const form = new FormData();
-              form.append(
-                'file',
-                new File([blob], source.name, { type: source.mimeType || blob.type }),
-              );
-              const parsed = await fetch('/api/extract-document', { method: 'POST', body: form });
-              const extracted = await parsed.json();
-              if (!parsed.ok || !extracted.data?.text)
-                throw new Error(extracted.error || '资料解析失败');
-              parts.push(extracted.data.text);
-            }
-            text = parts.join('\n\n');
-          }
-          if (stopped) return;
-          response = await fetch(url, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              requirement: session.requirements.requirement,
-              lessonBrief: session.requirements.lessonBrief,
-              ...(text
-                ? {
-                    pdfContent: {
-                      text,
-                      images: session.pdfImages?.map((image) => image.src) ?? [],
-                    },
-                  }
-                : {}),
-              enableWebSearch: !!session.requirements.webSearch,
-              enableImageGeneration: true,
-              enableTTS: session.schoolNarrationEnabled === true,
-            }),
-          });
-          body = await response.json();
-          if (!response.ok) throw new Error(body.error || '无法开始生成');
-        }
+        const response = await fetch(url, { cache: 'no-store' });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error || '无法读取课程进度');
         if (stopped) return;
-        if (!body.job) throw new Error('这节课还没有开始生成，请从备课页开始');
-        setJob(body.job);
+        if (!body?.job) {
+          setJob(null);
+          setPreparing('');
+          setError('这节新课还没有开始生成，请返回备课页重新发起。');
+          return;
+        }
+        const next = body.job as SchoolGenerationJob;
+        setJob(next);
         setError('');
-        if (body.job.status === 'succeeded') {
+        if (next.status === 'succeeded') {
           await refreshSaasSession();
           return;
         }
-        if (body.job.status !== 'failed') timer = setTimeout(() => void check(), 2000);
+        if (next.status === 'failed' && retrying && next.attempts <= retryBaseAttempts) {
+          timer = setTimeout(() => void check(), 1500);
+          return;
+        }
+        if (next.status !== 'failed') timer = setTimeout(() => void check(), 2000);
+        else setRetrying(false);
       } catch (err) {
         if (!stopped) setError(err instanceof Error ? err.message : '读取进度失败');
       }
@@ -105,11 +82,34 @@ export function SchoolGenerationProgress({
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [stageId, session, attempt]);
+  }, [stageId, attempt, retrying, retryBaseAttempts]);
+
+  const retry = async () => {
+    if (!job || job.status !== 'failed' || retrying) return;
+    setRetryError('');
+    setRetrying(true);
+    setRetryBaseAttempts(job.attempts);
+    try {
+      const response = await fetch(`/api/saas/lessons/${encodeURIComponent(stageId)}/generation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ retry: true }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || '重试请求未提交');
+      setAttempt((value) => value + 1);
+    } catch (err) {
+      setRetrying(false);
+      setRetryError(err instanceof Error ? err.message : '重试请求未提交');
+    }
+  };
+
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center gap-4 p-6">
       <h1 className="text-2xl font-semibold">
-        {job?.status === 'failed' ? '生成未完成' : (steps[job?.step ?? ''] ?? preparing)}
+        {job?.status === 'failed'
+          ? '生成未完成'
+          : (steps[job?.step ?? ''] ?? (preparing || '生成未完成'))}
       </h1>
       {job ? (
         <>
@@ -143,7 +143,9 @@ export function SchoolGenerationProgress({
           ) : null}
         </>
       ) : null}
-      <p className="text-muted-foreground">可以离开页面，稍后从学校首页的“备课进度”回来查看。</p>
+      <p className="text-muted-foreground">
+        可以离开页面，稍后从左侧栏的“备课进度”回来查看。
+      </p>
       {error ? (
         <>
           <p role="alert" className="text-destructive">
@@ -151,6 +153,16 @@ export function SchoolGenerationProgress({
           </p>
           <Button onClick={() => setAttempt((value) => value + 1)}>重新读取进度</Button>
         </>
+      ) : null}
+      {retryError ? (
+        <p role="alert" className="text-destructive">
+          {retryError}
+        </p>
+      ) : null}
+      {job?.status === 'failed' ? (
+        <Button onClick={() => void retry()} disabled={retrying}>
+          {retrying ? '正在提交重试…' : '重试生成'}
+        </Button>
       ) : null}
       {job?.status === 'succeeded' ? (
         <Link
@@ -160,7 +172,7 @@ export function SchoolGenerationProgress({
           预览并修改这节课
         </Link>
       ) : null}
-      <Link href="/">返回学校首页</Link>
+      <Link href="/">返回教师工作台</Link>
     </main>
   );
 }

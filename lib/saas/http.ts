@@ -644,6 +644,8 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
         });
       } else if (action === 'prepare-lesson') {
         if (!desk.orgId) throw new SchoolError('forbidden');
+        if (desk.role !== 'org_admin' && desk.role !== 'teacher')
+          return apiError('INVALID_REQUEST', 403, '没有权限创建备课');
         return apiSuccess(
           await prepareLesson(db, {
             userId: desk.userId,

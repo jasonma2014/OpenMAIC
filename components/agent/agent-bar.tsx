@@ -819,8 +819,10 @@ export function AgentBar() {
     );
   };
 
+  // The trigger is rendered full-width so its popover can sit inside narrow
+  // settings panels without forcing horizontal page overflow.
   return (
-    <div ref={containerRef} className="relative w-96">
+    <div ref={containerRef} className="relative w-full max-w-96">
       <Tooltip>
         <TooltipTrigger asChild>
           <button

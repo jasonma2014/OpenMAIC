@@ -92,4 +92,37 @@ describe('generate-classroom under SaaS', () => {
     );
     expect(response.status).toBe(401);
   });
+
+  it('blocks signed-out, student, and empty-wallet callers on both generation endpoints', async () => {
+    vi.stubEnv('OPENMAIC_SAAS_ENABLED', 'true');
+    const { POST: generateClassroom } = await import('@/app/api/generate-classroom/route');
+    const { GET: readProgress, POST: startLesson } = await import(
+      '@/app/api/saas/lessons/[id]/generation/route'
+    );
+    const classroomRequest = () =>
+      new Request('http://localhost/api/generate-classroom', {
+        method: 'POST',
+        body: JSON.stringify({ requirement: '光合作用' }),
+      }) as never;
+    const lessonParams = { params: Promise.resolve({ id: 'lesson-1' }) };
+    const lessonRequest = (method: 'GET' | 'POST' = 'POST') =>
+      new Request('http://localhost/api/saas/lessons/lesson-1/generation', {
+        method,
+        ...(method === 'POST' ? { body: JSON.stringify({ requirement: '光合作用' }) } : {}),
+      }) as never;
+
+    principal.current = undefined;
+    expect((await generateClassroom(classroomRequest())).status).toBe(401);
+    expect((await startLesson(lessonRequest(), lessonParams)).status).toBe(401);
+    expect((await readProgress(lessonRequest('GET'), lessonParams)).status).toBe(401);
+
+    principal.current = { ...teacher(10_000), role: 'student' };
+    expect((await generateClassroom(classroomRequest())).status).toBe(403);
+    expect((await startLesson(lessonRequest(), lessonParams)).status).toBe(403);
+    expect((await readProgress(lessonRequest('GET'), lessonParams)).status).toBe(403);
+
+    principal.current = teacher(0);
+    expect((await generateClassroom(classroomRequest())).status).toBe(402);
+    expect((await startLesson(lessonRequest(), lessonParams)).status).toBe(402);
+  });
 });

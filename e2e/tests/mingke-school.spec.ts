@@ -580,9 +580,9 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await expect(page.getByRole('button', { name: '新建文件夹' })).toHaveCount(0);
     await page
       .getByRole('navigation', { name: '学校功能' })
-      .getByRole('link', { name: '课程与备课' })
+      .getByRole('link', { name: '校内课程库' })
       .click();
-    await page.getByRole('tab', { name: '校内课程库' }).click();
+    await expect(page).toHaveURL('/school/library');
     await page.getByLabel('筛选年级').fill('三年级');
     await page.getByLabel('筛选科目').fill('数学');
     await page.getByRole('button', { name: '复制到所选班级' }).click();
@@ -604,6 +604,10 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     await expect
       .poll(async () => (await (await page.request.get('/api/saas/school')).json()).orgId)
       .toBe(account.orgId);
+    await page
+      .getByRole('navigation', { name: '学校功能' })
+      .getByRole('link', { name: '校内课程库' })
+      .click();
     await expect(page.getByRole('link', { name: '分数入门', exact: true }).first()).toBeVisible();
   } finally {
     await studentContext.close();

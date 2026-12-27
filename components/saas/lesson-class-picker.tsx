@@ -14,16 +14,18 @@ export interface SchoolLesson {
 
 export function LessonClassPicker({
   title,
+  initialNarration = false,
   onPrepared,
 }: {
   title: string;
-  onPrepared: (lesson: SchoolLesson, enableTTS: boolean) => void;
+  initialNarration?: boolean;
+  onPrepared: (lesson: SchoolLesson, enableTTS: boolean) => void | Promise<void>;
 }) {
   const [desk, setDesk] = useState<DeskAccount | null>(null);
   const [classGroupId, setClassGroupId] = useState('');
   const [grade, setGrade] = useState('');
   const [subject, setSubject] = useState('');
-  const [enableTTS, setEnableTTS] = useState(false);
+  const [enableTTS, setEnableTTS] = useState(initialNarration);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   useEffect(() => {
@@ -96,7 +98,7 @@ export function LessonClassPicker({
         <span>
           生成旁白音频
           <span id="school-narration-description" className="block text-muted-foreground">
-            默认保留讲解稿。勾选后为本课生成云端配音，可能产生额外费用。
+            关闭时生成普通幻灯片并保留讲解稿。勾选后生成云端配音，可能产生额外费用。
           </span>
         </span>
       </label>
@@ -125,7 +127,7 @@ export function LessonClassPicker({
             });
             const body = await response.json();
             if (!response.ok) throw new Error(body.error || '创建课程失败');
-            onPrepared(body, enableTTS);
+            await onPrepared(body, enableTTS);
           } catch (err) {
             setError(err instanceof Error ? err.message : '创建课程失败');
           } finally {
