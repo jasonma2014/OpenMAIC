@@ -652,7 +652,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         </div>
       );
     }
-    switch (activeSection) {
+    switch (shownSection) {
       case 'course-models':
         return <h2 className="text-lg font-semibold">{t('settings.courseModels.nav')}</h2>;
       case 'general':
@@ -937,18 +937,20 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
               </>
             )}
 
-            <button
-              onClick={() => setActiveSection('skills')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                shownSection === 'skills'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.skills.nav')}</span>
-            </button>
+            {!platformManaged && (
+              <button
+                onClick={() => setActiveSection('skills')}
+                className={cn(
+                  'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
+                  shownSection === 'skills'
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 'hover:bg-muted',
+                )}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t('settings.skills.nav')}</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveSection('general')}

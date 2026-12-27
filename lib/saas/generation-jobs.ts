@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Queryable } from '@openmaic/storage/document/pg';
+import { encodeJson } from '@openmaic/storage/pg-json';
 
 import { SaasInputError, type SaasDb } from './accounts';
 import { manageableClass } from './lessons';
@@ -167,7 +169,7 @@ export async function readSchoolGeneration(
         status: row.status,
         ...row.progress,
         attempts: row.attempts,
-        maxAttempts: generationMaxAttempts(),
+        maxAttempts: Math.max(generationMaxAttempts(), row.attempts),
         ...(row.error ? { error: row.error } : {}),
       }
     : null;
@@ -178,10 +180,11 @@ export async function readSchoolGeneration(
 const ABANDONED_RUNNING = `status = 'running'
   AND (lease_token IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= now())`;
 
-/** Take or retake a job with no live lease, within the retry budget. */
+/** Take a queued or abandoned job, or reopen an exact failed attempt on operator request. */
 export async function claimSchoolGenerationJob(
   db: SaasDb,
   stageId: string,
+  retryFailedAttempt?: number,
 ): Promise<ClaimedSchoolGenerationJob | null> {
   const leaseToken = randomUUID();
   const leaseMs = generationLeaseMs();
@@ -198,13 +201,14 @@ export async function claimSchoolGenerationJob(
             lease_token = $2,
             lease_expires_at = now() + ($3::int * interval '1 millisecond'),
             started_at = coalesce(started_at, now()),
+            error = NULL,
+            finished_at = NULL,
             updated_at = now()
       WHERE stage_id = $1
-        AND attempts < $4
-        AND (status = 'queued'
-             OR (${ABANDONED_RUNNING}))
+        AND (($5::int IS NULL AND attempts < $4 AND (status = 'queued' OR (${ABANDONED_RUNNING})))
+          OR (status = 'failed' AND attempts = $5::int AND lease_token IS NULL))
       RETURNING org_id, input, attempts, checkpoint`,
-    [stageId, leaseToken, leaseMs, maxAttempts],
+    [stageId, leaseToken, leaseMs, maxAttempts, retryFailedAttempt ?? null],
   );
   const row = claimed.rows[0];
   if (!row) return null;
@@ -213,7 +217,7 @@ export async function claimSchoolGenerationJob(
     orgId: row.org_id,
     input: row.input,
     attempt: row.attempts,
-    maxAttempts,
+    maxAttempts: Math.max(maxAttempts, row.attempts),
     leaseToken,
     checkpoint: row.checkpoint ?? {},
   };
@@ -260,9 +264,24 @@ export async function saveSchoolGenerationCheckpoint(
         SET checkpoint = $3::jsonb, updated_at = now()
       WHERE stage_id = $1 AND lease_token = $2 AND status = 'running'
       RETURNING stage_id`,
-    [stageId, leaseToken, JSON.stringify(checkpoint)],
+    [stageId, leaseToken, encodeJson(checkpoint, 'school generation checkpoint')],
   );
   if (!saved.rows.length) throw new GenerationLeaseLostError(stageId);
+}
+
+function isTransientCheckpointError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = 'code' in error ? error.code : undefined;
+  return (
+    (typeof code === 'string' &&
+      (/^08[A-Z0-9]{3}$/.test(code) ||
+        ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', '57P01', '57P02', '57P03', '40001', '40P01'].includes(
+          code,
+        ))) ||
+    /^(?:Connection terminated(?: unexpectedly)?|timeout exceeded when trying to connect)$/i.test(
+      error.message,
+    )
+  );
 }
 
 /** Finish the job. Only the lease owner can, so results cannot be overwritten. */
@@ -306,9 +325,11 @@ export async function failSchoolGenerationJob(
   const row = found.rows[0];
   if (!row) return 'lost';
   const attempts = row.attempts;
-  const canRetry = (input.retryable ?? true) && attempts < generationMaxAttempts();
-  const message = canRetry
-    ? '上一次生成中断，已自动排队重试。'
+  const storageFull =
+    input.errors instanceof Error && 'code' in input.errors && input.errors.code === '53100';
+  const canRetry = !storageFull && (input.retryable ?? true) && attempts < generationMaxAttempts();
+  const message = storageFull
+    ? '数据库存储空间不足，备课任务未完成。请恢复数据库容量后再重试。'
     : terminalFailureMessage(attempts);
   await db.query(
     `UPDATE saas_generation_jobs
@@ -396,8 +417,9 @@ export async function runSchoolGeneration(
     onProgress: (progress: SchoolGenerationProgress) => Promise<void>,
     control: SchoolGenerationControl,
   ) => Promise<void>,
+  retryFailedAttempt?: number,
 ): Promise<boolean> {
-  const job = await claimSchoolGenerationJob(db, stageId);
+  const job = await claimSchoolGenerationJob(db, stageId, retryFailedAttempt);
   if (!job) return false;
   const leaseMs = generationLeaseMs();
   let lost = false;
@@ -419,8 +441,18 @@ export async function runSchoolGeneration(
       return checkpoint;
     },
     saveCheckpoint: async (next) => {
-      if (lost) throw new GenerationLeaseLostError(stageId);
-      await saveSchoolGenerationCheckpoint(db, stageId, job.leaseToken, next);
+      // The guarded UPDATE is idempotent even if PostgreSQL committed it
+      // before a connection dropped. Retain the generated result for a retry.
+      for (const retryDelay of [250, 750, 0]) {
+        if (lost) throw new GenerationLeaseLostError(stageId);
+        try {
+          await saveSchoolGenerationCheckpoint(db, stageId, job.leaseToken, next);
+          break;
+        } catch (error) {
+          if (!retryDelay || !isTransientCheckpointError(error)) throw error;
+          await delay(retryDelay);
+        }
+      }
       checkpoint = next;
     },
     checkpointDocument: (tx) =>
@@ -449,12 +481,16 @@ export async function runSchoolGeneration(
       // Another executor owns the job now; its result must win.
       return false;
     }
-    console.error('School generation attempt failed', {
-      stageId,
-      attempt: job.attempt,
-      error,
+    const code = error instanceof Error && 'code' in error ? error.code : undefined;
+    const errorCode = typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : '';
+    const reason = error instanceof Error ? error.message : 'Unknown error';
+    console.error(
+      `School generation attempt failed (stage=${stageId}, attempt=${job.attempt}): ${errorCode} ${reason}`,
+    );
+    await failSchoolGenerationJob(db, stageId, job.leaseToken, {
+      errors: error,
+      retryable: retryFailedAttempt === undefined,
     });
-    await failSchoolGenerationJob(db, stageId, job.leaseToken, { errors: error });
     return true;
   } finally {
     clearInterval(timer);

@@ -47,7 +47,8 @@ describe('student course access', () => {
 
   it('hides provider settings and reads a session body', () => {
     expect(visibleSettingsSection('providers', true)).toBe('general');
-    expect(visibleSettingsSection('skills', true)).toBe('skills');
+    expect(visibleSettingsSection('skills', true)).toBe('general');
+    expect(visibleSettingsSection('skills', false)).toBe('skills');
     expect(visibleSettingsSection('providers', false)).toBe('providers');
     expect(formatBalanceYuan(2500)).toBe('2.50');
     expect(

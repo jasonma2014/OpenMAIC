@@ -24,7 +24,8 @@ import { useStageStore } from '@/lib/store';
 import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore, type SettingsState } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
-import { useAgentRegistry } from '@/lib/orchestration/registry/store';
+import { classroomAgentIds, useAgentRegistry } from '@/lib/orchestration/registry/store';
+import { useSaasMode } from '@/components/saas/saas-mode';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { getCurrentModelConfig, getStageRoutesHeaderValue } from '@/lib/utils/model-config';
 import { USER_AVATAR } from '@/lib/types/roundtable';
@@ -38,7 +39,7 @@ import {
 } from '@/lib/chat/quiz-results-for-store-state';
 import { toast } from 'sonner';
 import { createLogger } from '@/lib/logger';
-import { isPiChatEnabled } from '@/lib/config/feature-flags';
+import { isPiChatEnabled, isUniversityModePublic } from '@/lib/config/feature-flags';
 import type { CleanupSource } from '@/lib/playback/auto-resume';
 import { nanoid } from 'nanoid';
 import type { BaiduSubSources, WebSearchProviderId } from '@/lib/web-search/types';
@@ -558,6 +559,7 @@ export function consumePiWhiteboardEvent(
 }
 
 export function useChatSessions(options: UseChatSessionsOptions = {}) {
+  const schoolClassroom = useSaasMode() || isUniversityModePublic();
   const onLiveSpeechRef = useRef(options.onLiveSpeech);
   const onSpeechProgressRef = useRef(options.onSpeechProgress);
   const onThinkingRef = useRef(options.onThinking);
@@ -1708,10 +1710,11 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         const userProfileState = useUserProfileStore.getState();
         const mc = getCurrentModelConfig();
 
-        const agentIds =
-          useSettingsStore.getState().selectedAgentIds?.length > 0
-            ? useSettingsStore.getState().selectedAgentIds
-            : session.config.agentIds;
+        const preferred = useSettingsStore.getState().selectedAgentIds;
+        const agentIds = classroomAgentIds(
+          preferred.length ? preferred : session.config.agentIds,
+          schoolClassroom,
+        );
 
         await runAgentLoopFn(
           sessionId,
@@ -1753,7 +1756,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         }
       }
     },
-    [clearLiveSessionAfterError, runAgentLoopFn],
+    [clearLiveSessionAfterError, runAgentLoopFn, schoolClassroom],
   );
 
   /**
@@ -1862,8 +1865,11 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // Read all selected agent IDs from settings store
       const settingsState = useSettingsStore.getState();
-      const agentIds: string[] =
-        settingsState.selectedAgentIds?.length > 0 ? settingsState.selectedAgentIds : ['default-1'];
+      const preferred = settingsState.selectedAgentIds;
+      const agentIds = classroomAgentIds(
+        preferred.length || schoolClassroom ? preferred : ['default-1'],
+        schoolClassroom,
+      );
 
       const userMessage: UIMessage<ChatMessageMetadata> = {
         id: userMessageId,
@@ -1973,6 +1979,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       claimSoftCloseRegistration,
       retireActiveLiveRequest,
       runAgentLoopFn,
+      schoolClassroom,
       t,
     ],
   );
@@ -2008,15 +2015,21 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       const sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const now = Date.now();
-      const agentId = request.agentId || 'default-1';
+      const requestedAgentId = request.agentId || 'default-1';
       registerFirstPiRequest(sessionId);
 
       // Read all selected agent IDs from settings store
       const settingsState = useSettingsStore.getState();
-      const agentIds: string[] =
+      const preferred =
         settingsState.selectedAgentIds?.length > 0
-          ? [...settingsState.selectedAgentIds]
-          : [agentId];
+          ? settingsState.selectedAgentIds
+          : [requestedAgentId];
+      const agentIds = [...classroomAgentIds(preferred, schoolClassroom)];
+      const requestedRole = useAgentRegistry.getState().getAgent(requestedAgentId)?.role;
+      const agentId =
+        schoolClassroom && requestedRole !== 'teacher' && requestedRole !== 'assistant'
+          ? agentIds[0]
+          : requestedAgentId;
       // Ensure the trigger agent is included
       if (!agentIds.includes(agentId)) {
         agentIds.unshift(agentId);
@@ -2099,7 +2112,13 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t is stable from i18n context
-    [clearLiveSessionAfterError, endSession, registerFirstPiRequest, runAgentLoopFn],
+    [
+      clearLiveSessionAfterError,
+      endSession,
+      registerFirstPiRequest,
+      runAgentLoopFn,
+      schoolClassroom,
+    ],
   );
 
   /**

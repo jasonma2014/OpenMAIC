@@ -201,7 +201,10 @@ export function LessonRevisionDialog() {
                       题型
                       <select
                         className="mt-1 w-full rounded-md border bg-background p-2"
-                        value={question.exerciseType ?? 'choice'}
+                        value={
+                          (question as typeof question & { exerciseType?: string }).exerciseType ??
+                          'choice'
+                        }
                         onChange={(event) =>
                           void save({
                             kind: 'exercise-type',

@@ -1,7 +1,7 @@
 import type { SettingsSection } from '@/lib/types/settings';
 
-/** Customers never see provider keys. Language and skills stay available. */
-const CUSTOMER_SECTIONS = new Set<SettingsSection>(['general', 'skills']);
+/** School accounts only expose general settings, including for saved deep links. */
+const CUSTOMER_SECTIONS = new Set<SettingsSection>(['general']);
 
 export function visibleSettingsSection(
   section: SettingsSection,

@@ -377,15 +377,36 @@ the cache only improves performance and is not required for a correct build.
 
 ### Server-backed persistence (PostgreSQL)
 
-The `server-persistence` profile runs exactly two containers: the OpenMAIC app
-and PostgreSQL. The persistence HTTP server is embedded in the app at
-`/api/persistence`; there is no standalone persistence service.
+PostgreSQL is external (**Neon Free**) and is not started by Docker Compose.
+Development uses a Neon `dev` project and production uses a separate Neon
+`prod` project. The persistence HTTP server is embedded in the app at
+`/api/persistence`; there is no standalone persistence service and no database
+container.
+
+Create two Neon Free projects (`openmaic-dev` and `openmaic-prod`), copy each
+project's **unpooled** connection string in the Neon Connect dialog (host
+without `-pooler`; `sslmode=verify-full`), and keep the URLs out of git:
+
+- Development: put the dev URL in `.env.local` as `DATABASE_URL`; multiple
+  developers may share the dev project. Use `NEON_DEV_DATABASE_URL` when CI or
+  tools need the explicit dev secret.
+- Production: store the prod URL only as the deployment secret
+  `NEON_PROD_DATABASE_URL` (and inject it into the running app as `DATABASE_URL`).
+  The production guard rejects localhost/private hosts and rejects a prod URL
+  that matches the dev target.
 
 ```bash
 cp .env.example .env.local
-printf '\nDATABASE_URL=postgres://openmaic:openmaic-dev@postgres:5432/openmaic\nPERSISTENCE_DEV_TOKEN=openmaic-local-dev\n' >> .env.local
-NEXT_PUBLIC_PERSISTENCE=1 NEXT_PUBLIC_PERSISTENCE_TOKEN=openmaic-local-dev docker compose --profile server-persistence up --build
+printf '\nDATABASE_URL=postgresql://USER:PASSWORD@DEV_ENDPOINT.REGION.aws.neon.tech/neondb?sslmode=verify-full\nPERSISTENCE_DEV_TOKEN=openmaic-local-dev\n' >> .env.local
+pnpm db:init --environment dev
+NEXT_PUBLIC_PERSISTENCE=1 NEXT_PUBLIC_PERSISTENCE_TOKEN=openmaic-local-dev docker compose up --build
 ```
+
+`DB_ENV_FILE=<path> pnpm db:init --environment prod` applies the same idempotent
+schemas to the prod Neon project after the production guard passes. The app also
+ensures schemas on first access, but running `db:init` during provisioning makes
+the required tables explicit. Use Neon's direct connection (not the transaction
+pooler) so session features such as `LISTEN`/`NOTIFY` keep working.
 
 Add your provider API keys to `.env.local` as usual. Runtime sessions and course
 documents become server-backed; device-scoped KV data (including the anonymous
@@ -425,18 +446,12 @@ session verification that derives the learner partition from server-controlled
 identity, and change the document/merge/admin authorization policies as
 appropriate.
 
-`PERSISTENCE_POSTGRES_PASSWORD` initializes the PostgreSQL role only when the
-data directory is empty; changing it later does not rotate an existing
-`openmaic-postgres` volume. For a disposable local database, run
-`docker compose --profile server-persistence down -v`, set the new password and
-matching `DATABASE_URL`, then start the profile again. To preserve data, connect
-as an administrator and run `ALTER ROLE openmaic WITH PASSWORD 'new-password';`,
-then update `DATABASE_URL`.
-
-Compose cannot attach `depends_on` to `openmaic` only when this optional profile
-is active without also affecting the default deployment. Startup therefore
-relies on the embedded route's retry-on-next-request behavior while PostgreSQL
-becomes healthy.
+The old embedded `openmaic-postgres` compose volume is no longer used. To
+discard a local legacy volume after migrating, run `docker volume rm
+openmaic_openmaic-postgres` (confirm the volume name with `docker volume ls`).
+For a disposable local PostgreSQL outside Compose, use its own service; the app
+only needs `DATABASE_URL`. Neon project setup, dev/prod separation and secret
+names are also summarized in [`deploy/neon/README.md`](deploy/neon/README.md).
 
 Assets are reclaimed by an offline collector rather than on a request path.
 **This deployment runs that collector by default**, so nothing has to be
@@ -527,7 +542,7 @@ with the same PostgreSQL connection used by server-backed persistence:
 ```env
 NEXT_PUBLIC_PRO_WORKBENCH_ENABLED=true
 OPENMAIC_AGENT_RUNTIME_ENABLED=true
-DATABASE_URL=postgres://openmaic:openmaic-dev@postgres:5432/openmaic
+DATABASE_URL=postgresql://USER:PASSWORD@DEV_ENDPOINT.REGION.aws.neon.tech/neondb?sslmode=verify-full
 MODEL_ROUTES='{"maic-agent-driver":{"model":"openai:gpt-5.5","api":"openai-completions"}}'
 ```
 

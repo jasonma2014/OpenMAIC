@@ -19,10 +19,19 @@ import { openSaasDb } from './db';
  * imported media instead of paying the provider again. Only the executor that
  * still owns the lease may finish the job.
  */
-export async function generateSchoolLesson(stageId: string, orgId: string, baseUrl: string) {
+export async function generateSchoolLesson(
+  stageId: string,
+  orgId: string,
+  baseUrl: string,
+  retryFailedAttempt?: number,
+) {
   const db = await openSaasDb();
-  return runWithSaasJob(orgId, stageId, () =>
-    runSchoolGeneration(db, stageId, async (input, onProgress, control) => {
+  return runWithSaasJob(orgId, stageId, () => {
+    const produce: Parameters<typeof runSchoolGeneration>[2] = async (
+      input,
+      onProgress,
+      control,
+    ) => {
       if (control.checkpoint.persisted) return;
       const provider = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
       const stub = isGenerationStubEnabled();
@@ -32,7 +41,14 @@ export async function generateSchoolLesson(stageId: string, orgId: string, baseU
           await onProgress({ step: 'generating_scenes', progress: 55, scenesGenerated: 1 });
           generated = await stubClassroom(input.requirement, stageId);
         } else {
-          const result = await generateClassroom(input, { baseUrl, stageId, onProgress });
+          const result = await generateClassroom(input, {
+            baseUrl,
+            stageId,
+            // The job can only report completion after its document commits.
+            onProgress: async (progress) => {
+              if (progress.step !== 'completed') await onProgress(progress);
+            },
+          });
           generated = {
             stage: result.stage,
             scenes: result.scenes,
@@ -107,6 +123,7 @@ export async function generateSchoolLesson(stageId: string, orgId: string, baseU
           updatedAt: Date.now(),
         },
       });
-    }),
-  );
+    };
+    return runSchoolGeneration(db, stageId, produce, retryFailedAttempt);
+  });
 }

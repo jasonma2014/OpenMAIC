@@ -221,7 +221,7 @@ P0：试点前的基础与正确性；P1：首版课程闭环；P2：按已确�
 | U09 | P1 | 课程建设与验收材料导出 | 待开始 | U03、U07、U08 | 2026-11-26 | 首版导出建设成果及明确标注的预览证据；正式学情与成绩统计后置 |
 | U10 | P1 | 机构合同授权与额度 | 待开始 | U02、U03 | 2026-11-27 | 有钱包；合同服务期与额度待做。学生端纳入后需区分教师席位与学生席位授权，并按实际学生调用计费 |
 | U11 | P2 | 学校系统对接 | 暂缓 | 已确认学校接口、U03、U08 | 2026-11-26 | 首版用导入导出；不承诺任意平台可对接 |
-| U12 | P1 | 部署、恢复与运维交付 | 进行中 | U02；随功能逐步建设 | 2026-12-25 | 备课首页发布和双服务健康验证通过，见 6.U12。新加坡测试机与 HTTPS 域名已上线，实测独立库恢复，详见 6.U12。 2026-12-15：PostgreSQL 已从 compose/容器移出改为外部 Neon Free，并创建 `openmaic-dev`、`openmaic-prod` 两个独立项目（`aws-ap-southeast-1`，均为可认领项目，需用户登录认领）；新增 `pnpm db:init`/`db:target` 环境校验与 Cloudflare Containers Worker/部署 workflow；本地回归与两套 Neon 建表通过。生产恢复演练、生产部署实机验证、负载、安全及交接待验证；详见 6.U12 |
+| U12 | P1 | 部署、恢复与运维交付 | 进行中 | U02；随功能逐步建设 | 2026-12-27 | 备课首页发布和双服务健康验证通过，见 6.U12。新加坡测试机与 HTTPS 域名已上线，实测独立库恢复，详见 6.U12。 2026-12-15：PostgreSQL 已从 compose/容器移出改为外部 Neon Free，并创建 `openmaic-dev`、`openmaic-prod` 两个独立项目（`aws-ap-southeast-1`，均为可认领项目，需用户登录认领）；新增 `pnpm db:init`/`db:target` 环境校验与 Cloudflare Containers Worker/部署 workflow；本地回归与两套 Neon 建表通过。2026-12-27：Cloudflare 部署 workflow 与文档的触发/部署分支由 `master` 改为 `main`。生产恢复演练、生产部署实机验证、负载、安全及交接待验证；详见 6.U12 |
 | U14 | P2 | AI 教案生成与导出 | 待开始 | U06-a、U08 | 2026-11-27 | 仓库无教案产物；复用大纲/讲解管线新建。验收见 `docs/university-platform-plan.md` |
 | U15 | P2 | 文献阅读工作台 | 待开始 | U04、U05 | 2026-11-27 | 有 PDF 提取、分块与 mindmap widget；缺单篇文献入口、词云组件与文献级引用 |
 | U16 | P1 | 学生端与正式学习数据 | 进行中 | U03、U07-a | 2026-11-27 | U16-a 身份与在册授权、U16-b 数据分级、U16-c 学生端入口、U16-d 名册导入已完成（邀请开通、撤销失权、“我的课程”与测试席位提示、CSV 批量开通），见 6.U16 与截图 `docs/evidence/u16a-*.png`、`u16c-student-courses.png`、`u16b-test-seat-excluded.png`。U16-e 部分完成：隐私说明页与入口、结果负载不再携带学生邮箱、四类操作审计（含成员管理页的只读列表，见 6.U16）。剩余：导出脱敏需等 U09 导出落地；学生侧自助查询/删除未在 U16-e 范围内承诺。全部子项完成后才能整项标完成 |
@@ -420,6 +420,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 - 验收：账户映射正确、撤销权限生效、同步可重试且不重复、失败可追踪；在目标学校测试环境完成双方验收。
 
 ### U12 部署、恢复与运维交付
+
+- 2026-12-27 Cloudflare 部署配置触发分支对齐主分支：`.github/workflows/deploy-cloudflare.yml` 的 `push`/`pull_request` 监听分支由 `master` 改为 `main`，`deploy` 作业 ref 判断由 `refs/heads/master` 改为 `refs/heads/main`；`deploy/cloudflare/README.md` 同步更新。仅修改本地工作区配置，未提交、未推送、未触发实际部署；部署仍需配置 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`NEON_PROD_DATABASE_URL` secrets 及 Workers Paid。
 
 - 2026-12-25 U03 新加坡测试站已发布首页与 12 个语言包（`94d4f7b0`）。以旧站运行版本为基线，沿用 Linux 依赖及原数据目录，3663 个运行文件通过哈希校验。切换前无排队及执行中的备课，已保留旧版、数据库和文件备份。切换后应用和执行器均为 active，未发生自动重启。
 

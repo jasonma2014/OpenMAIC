@@ -27,6 +27,7 @@ interface CanvasAreaProps extends CanvasToolbarProps {
   readonly onActiveQuizRoundChange: (round: ActiveQuizRound | null) => void;
   readonly currentScene: Scene | null;
   readonly mode: StageMode;
+  readonly slidePresentation?: boolean;
   readonly hideToolbar?: boolean;
   readonly isPendingScene?: boolean;
   readonly isCourseComplete?: boolean;
@@ -43,6 +44,7 @@ export function CanvasArea({
   currentSceneIndex,
   scenesCount,
   mode,
+  slidePresentation,
   engineState,
   isLiveSession,
   isSoftClosing,
@@ -75,7 +77,7 @@ export function CanvasArea({
   const isOwner = useStageStore((store) => store.isOwner);
   const navigateToScene = useStageStore((store) => store.setCurrentSceneId);
   const inWorkbenchPanel = useInWorkbenchPanel();
-  const showControls = mode === 'playback' && !whiteboardOpen;
+  const showControls = !!onPlayPause && mode === 'playback' && !whiteboardOpen;
   const showPlayHint =
     showControls &&
     engineState !== 'playing' &&
@@ -102,7 +104,7 @@ export function CanvasArea({
           return;
         }
       }
-      onPlayPause();
+      onPlayPause?.();
     },
     [showControls, isLiveSession, onPlayPause, currentScene?.type],
   );
@@ -253,7 +255,7 @@ export function CanvasArea({
                   exit={{ pointerEvents: 'none' }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onPlayPause();
+                    onPlayPause?.();
                   }}
                 >
                   <motion.div
@@ -281,17 +283,22 @@ export function CanvasArea({
         </StageViewport>
       </div>
 
-      {mode === 'playback' && offeringId && currentScene && !whiteboardOpen && (
-        <InlineQuizStudent
-          key={`${currentScene.stageId}:${offeringId}`}
-          offeringId={offeringId}
-          stageId={currentScene.stageId}
-          sceneId={currentScene.id}
-          onNavigate={navigateToScene}
-        />
-      )}
+      {!slidePresentation &&
+        mode === 'playback' &&
+        offeringId &&
+        currentScene &&
+        !whiteboardOpen && (
+          <InlineQuizStudent
+            key={`${currentScene.stageId}:${offeringId}`}
+            offeringId={offeringId}
+            stageId={currentScene.stageId}
+            sceneId={currentScene.id}
+            onNavigate={navigateToScene}
+          />
+        )}
 
-      {isUniversityModePublic() &&
+      {!slidePresentation &&
+        isUniversityModePublic() &&
         isOwner &&
         mode === 'playback' &&
         currentScene?.type === 'slide' &&

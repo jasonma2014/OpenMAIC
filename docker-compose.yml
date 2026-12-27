@@ -44,28 +44,8 @@ services:
       - openmaic-data:/app/data
     restart: unless-stopped
 
-  # Optional PostgreSQL backing for the app-embedded persistence API.
-  # The app reads DATABASE_URL and PERSISTENCE_DEV_TOKEN from .env.local; keeping
-  # those values there avoids changing the default browser-only deployment.
-  postgres:
-    image: postgres:16
-    profiles:
-      - server-persistence
-    environment:
-      - POSTGRES_DB=openmaic
-      - POSTGRES_USER=openmaic
-      # Development default only. Override this and the matching DATABASE_URL
-      # before using the stack outside a local trusted environment.
-      - POSTGRES_PASSWORD=${PERSISTENCE_POSTGRES_PASSWORD:-openmaic-dev}
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U openmaic -d openmaic']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
-    volumes:
-      - openmaic-postgres:/var/lib/postgresql/data
-    restart: unless-stopped
+  # PostgreSQL is external (Neon Free): put DATABASE_URL for the dev project in
+  # .env.local. No database container/volume is started by this stack.
 
   # Isolated MP4 render service (Node 22 + Chromium + FFmpeg) for classroom video
   # export (issue #866). Opt-in: only starts with `--profile video-export`, since
@@ -148,4 +128,3 @@ networks:
 
 volumes:
   openmaic-data:
-  openmaic-postgres:

@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openmaic",
+  "main": "deploy/cloudflare/container-worker.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+  },
+  "routes": [
+    {
+      "pattern": "840513.xyz",
+      "custom_domain": true,
+    },
+  ],
+  "vars": {
+    "CONTAINER_INACTIVITY_TIMEOUT_MS": "600000",
+  },
+  "containers": [
+    {
+      "class_name": "OpenMaicContainer",
+      "scheduling_policy": "default",
+      "image": "./Dockerfile",
+      "image_build_context": ".",
+      "instance_type": "standard-2",
+      "max_instances": 1,
+    },
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OPENMAIC_CONTAINER",
+        "class_name": "OpenMaicContainer",
+      },
+    ],
+  },
+  "exports": {
+    "OpenMaicContainer": {
+      "type": "durable-object",
+      "storage": "sqlite",
+    },
+  },
+}

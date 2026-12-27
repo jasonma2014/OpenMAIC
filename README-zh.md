@@ -353,13 +353,21 @@ store；缓存只用于提升性能，不是正确完成构建的必要条件。
 
 ### 服务端持久化（PostgreSQL）
 
-`server-persistence` profile 只跑两个容器：OpenMAIC 应用本体和 PostgreSQL。持久化 HTTP 服务内嵌在应用中（`/api/persistence`），没有独立的持久化服务。
+PostgreSQL 现在使用外部 **Neon Free**，不再由 Docker Compose 启动。开发使用 Neon `dev` 项目，生产使用另一个独立的 Neon `prod` 项目。持久化 HTTP 服务内嵌在应用中（`/api/persistence`），没有独立的持久化服务，也没有数据库容器。
+
+请创建两个 Neon Free 项目（`openmaic-dev` 和 `openmaic-prod`），在 Neon 控制台的 Connect 对话框里复制 **unpooled** 直连字符串（主机名不带 `-pooler`，并使用 `sslmode=verify-full`），不要把连接串提交到 git：
+
+- 开发：把 dev 连接串写入 `.env.local` 的 `DATABASE_URL`；团队成员可以共用 dev 项目。CI 或脚本需要显式 dev 密钥时使用 `NEON_DEV_DATABASE_URL`。
+- 生产：prod 连接串只保存为部署密钥 `NEON_PROD_DATABASE_URL`，并在运行时作为应用的 `DATABASE_URL` 注入。生产环境校验会拒绝 localhost/私有地址，也会拒绝与 dev 指向同一目标的 prod URL。
 
 ```bash
 cp .env.example .env.local
-printf '\nDATABASE_URL=postgres://openmaic:openmaic-dev@postgres:5432/openmaic\nPERSISTENCE_DEV_TOKEN=openmaic-local-dev\n' >> .env.local
-NEXT_PUBLIC_PERSISTENCE=1 NEXT_PUBLIC_PERSISTENCE_TOKEN=openmaic-local-dev docker compose --profile server-persistence up --build
+printf '\nDATABASE_URL=postgresql://USER:PASSWORD@DEV_ENDPOINT.REGION.aws.neon.tech/neondb?sslmode=verify-full\nPERSISTENCE_DEV_TOKEN=openmaic-local-dev\n' >> .env.local
+pnpm db:init --environment dev
+NEXT_PUBLIC_PERSISTENCE=1 NEXT_PUBLIC_PERSISTENCE_TOKEN=openmaic-local-dev docker compose up --build
 ```
+
+`DB_ENV_FILE=<path> pnpm db:init --environment prod` 会在生产环境校验通过后，对 prod Neon 项目执行同一套幂等建表。应用首次访问数据库时也会自动建表；在配置 Neon 项目时显式运行 `db:init` 可以确认所有必需表都存在。请使用 Neon 直连连接（不要使用 transaction pooler），这样 `LISTEN`/`NOTIFY` 等会话级能力才能正常工作。
 
 和往常一样把服务商 API Key 填进 `.env.local`。之后运行时会话和课程文档都由服务端存储；设备维度的 KV 数据（包括匿名设备学习者 key 和播放进度）仍保留在浏览器中。已有的浏览器课程数据会在首次访问时逐门课程懒式迁移到服务端存储，迁移路径与浏览器持久化一致且经过校验。
 
@@ -368,7 +376,7 @@ NEXT_PUBLIC_PERSISTENCE=1 NEXT_PUBLIC_PERSISTENCE_TOKEN=openmaic-local-dev docke
 > [!WARNING]
 > `PERSISTENCE_DEV_TOKEN` / `NEXT_PUBLIC_PERSISTENCE_TOKEN` **不是严格意义上的密钥**：`NEXT_PUBLIC_` token 会被编译进公开的 JavaScript，对每个访客可见，因此**既无保密性也无用户隔离**。文档和资产请求会跳过该认证器（`app/api/persistence/[...path]/route.ts`）。文档所有者来自 30 天匿名 cookie（`lib/server/agent-runtime/owner.ts`），而不是 `x-learner-key`。文档读取是 capability-by-id：只要 stage meta 存在且未被墓碑化，`decideDocumentAccess` 就会放行且不比对所有者（`lib/persistence/document-access.ts`），因此能访问该端点并知道 stage id 的人都可以读这门课。写入和删除按 cookie 校验所有者。只有 `/runtime/*` 会调用 `authenticatePersistenceRequest`，此时客户端自选的 `x-learner-key` 仍用于划分学习者会话。该 token 在这条运行时路径上的唯一用途，是把无关的网络扫描器挡在可信网络的端点之外。**该模式仅适用于 localhost 或可信网络下的单用户部署。**生产环境请将 [`lib/persistence/server-auth.ts`](lib/persistence/server-auth.ts) 替换为真正的会话校验，由服务端身份推导学习者分区，并相应调整文档/合并/管理端的授权策略。
 
-`PERSISTENCE_POSTGRES_PASSWORD` 只在数据目录为空时初始化 PostgreSQL 角色，之后再修改不会轮换已有的 `openmaic-postgres` 卷。一次性本地库可以直接 `docker compose --profile server-persistence down -v` 后换密码重启；要保留数据则需以管理员执行 `ALTER ROLE openmaic WITH PASSWORD 'new-password';` 并更新 `DATABASE_URL`。
+旧的嵌入式 `openmaic-postgres` compose 卷不再使用。迁移完成后如果要清理本机遗留卷，可以用 `docker volume ls` 确认卷名后执行 `docker volume rm openmaic_openmaic-postgres`。如需在 Compose 之外临时使用本地 PostgreSQL，请单独启动服务，应用只需要 `DATABASE_URL`。Neon 项目创建、dev/prod 分离和密钥名称也见 [`deploy/neon/README.md`](deploy/neon/README.md)。
 
 资产的回收由离线回收器完成，不在请求路径上。**本部署默认开启回收器**，资产存储不会无限增长：每 `ASSET_COLLECTION_INTERVAL_MS`（默认 15 分钟）执行一轮，一轮分两级——先释放注册中心条目（在待定窗口内始终没有文档引用的分配，以及最后一处文档引用消失已超过 `ASSET_COLLECTION_GRACE_MS`（默认 1 小时）的条目），再按同一 grace 清理失去最后一个条目的字节。两级是依次等待的：正是释放条目这一步才让它的字节变成无引用，所以字节要等条目熬完自己的 grace 之后才开始计时。因此从「最后一个文档不再引用它」到「字节被删除」，最坏情况是两个 grace period 而不是一个。这个窗口就是用户删除的媒体实际的保留时间，调大请谨慎。设置 `ASSET_COLLECTION_ENABLED=0` 可在某个进程中关闭回收。多实例部署可以在每个实例上开启（每一行在被清理前都会加锁并复查，并发回收器会串行化而非竞争），也可以全部关闭后单独运行。
 

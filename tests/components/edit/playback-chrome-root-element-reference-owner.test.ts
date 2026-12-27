@@ -87,7 +87,11 @@ const interactiveScene = {
 
 const stageState = {
   mode: 'playback',
-  stage: { id: 'stage-1', whiteboard: [] },
+  stage: {
+    id: 'stage-1',
+    whiteboard: [],
+    autoSynthesizeNarration: undefined as boolean | undefined,
+  },
   getCurrentScene: () =>
     stageState.scenes.find((candidate) => candidate.id === stageState.currentSceneId),
   scenes: [scene, secondScene] as Array<typeof scene | typeof interactiveScene>,
@@ -348,6 +352,7 @@ vi.mock('@/lib/store/widget-iframe', () => ({
 }));
 vi.mock('@/lib/orchestration/registry/store', () => ({
   agentsToParticipants: () => [],
+  classroomAgentIds: (ids: string[]) => ids,
   useAgentRegistry: Object.assign(
     (selector: (state: { agents: Record<string, unknown> }) => unknown) => selector({ agents: {} }),
     { getState: () => ({ getAgent: () => undefined }) },
@@ -355,6 +360,7 @@ vi.mock('@/lib/orchestration/registry/store', () => ({
 }));
 vi.mock('@/lib/config/feature-flags', () => ({
   isSaasEnabled: () => false,
+  isUniversityModePublic: () => false,
   isPiChatEnabled: () => mocks.piEnabled,
   isCoursewareReferenceEnabled: () => mocks.coursewareReferenceEnabled,
 }));
@@ -388,6 +394,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     mocks.engineContinuePlayback.mockReset();
     mocks.handleUserInterrupt.mockReset();
     stageState.scenes = [scene, secondScene];
+    stageState.stage.autoSynthesizeNarration = undefined;
     stageState.currentSceneId = scene.id;
     stageState.setCurrentSceneId.mockClear();
     settingsState.autoPlayLecture = false;
@@ -425,6 +432,26 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       await Promise.resolve();
     });
   }
+
+  it('presents a silent school lesson as slides without the lecture or discussion controls', async () => {
+    stageState.stage.autoSynthesizeNarration = false;
+    stageState.scenes = [scene, interactiveScene, secondScene];
+    await renderOwner();
+
+    expect(mocks.canvasProps).toMatchObject({
+      slidePresentation: true,
+      currentSceneIndex: 0,
+      scenesCount: 2,
+      hideToolbar: false,
+      onPlayPause: undefined,
+    });
+    expect(mocks.roundtableProps).toBeUndefined();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    });
+    expect(stageState.currentSceneId).toBe(secondScene.id);
+    expect(mocks.engineStart).not.toHaveBeenCalled();
+  });
 
   it('owns pick state, freezes one request snapshot, and clears only on an accepted receipt', async () => {
     await renderOwner();

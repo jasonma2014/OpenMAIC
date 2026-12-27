@@ -77,6 +77,8 @@ export interface SceneOutline {
   estimatedDuration?: number;
   order: number;
   languageNote?: string;
+  /** Teaching purpose of the main visual and how to arrange it on a slide. */
+  visualPlan?: string;
   suggestedImageIds?: string[];
   mediaGenerations?: MediaGenerationRequest[];
   quizConfig?: {

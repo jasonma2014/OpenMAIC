@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { ensureSaasSchema, SaasInputError, type SaasDb } from '@/lib/saas/accounts';
 import { schoolRepository } from '@/lib/saas/school-store';
 import { registerEmailAccount, createSchool, createClassGroup } from '@/lib/saas/school';
@@ -218,6 +218,33 @@ it('requeues an interrupted attempt and fails explicitly when retries run out', 
   } finally {
     delete process.env.SAAS_GENERATION_MAX_ATTEMPTS;
   }
+});
+
+it('stops automatic retries when PostgreSQL storage is full', async () => {
+  const lessonId = await startJobFor('数据库容量不足');
+  const produce = () =>
+    Promise.reject(Object.assign(new Error('could not extend file'), { code: '53100' }));
+
+  await runSchoolGeneration(db, lessonId, produce);
+  expect(await readSchoolGeneration(db, actor, lessonId)).toMatchObject({
+    status: 'failed',
+    attempts: 1,
+    error: expect.stringContaining('数据库存储空间不足'),
+  });
+  await expect(runSchoolGeneration(db, lessonId, produce)).resolves.toBe(false);
+  const manualRetry = vi.fn(async () => {
+    throw new Error('still cannot save');
+  });
+  await Promise.all([
+    runSchoolGeneration(db, lessonId, manualRetry, 1),
+    runSchoolGeneration(db, lessonId, manualRetry, 1),
+  ]);
+  expect(manualRetry).toHaveBeenCalledTimes(1);
+  expect(await readSchoolGeneration(db, actor, lessonId)).toMatchObject({
+    status: 'failed',
+    attempts: 2,
+  });
+  await expect(runSchoolGeneration(db, lessonId, manualRetry, 1)).resolves.toBe(false);
 });
 
 it('never hands out or blocks on a queued job that already spent its retries', async () => {

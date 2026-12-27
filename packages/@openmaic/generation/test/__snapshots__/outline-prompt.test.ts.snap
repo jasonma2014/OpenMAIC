@@ -72,6 +72,17 @@ Produce a **\`courseTitle\`** (required): a concise, human-readable name for the
 - **PBL Scene**: Complete project-based learning module with roles, issues, and collaboration workflow. Ideal for complex projects, engineering practice, and research tasks
 - **Duration Control**: Each scene should be 1-3 minutes (PBL scenes are longer, typically 15-30 minutes)
 
+### Visual planning for slides
+
+For every \`slide\`, provide a short \`visualPlan\` describing what students should notice or compare, the main visual, and how labels or evidence should be arranged. Vary the composition across adjacent slides according to the teaching task:
+
+- **Concept comparison:** show two comparable conditions at the same scale and identify the difference directly on the figures.
+- **Mechanism or theory:** put an annotated cross-section, sequence, or geometric diagram beside the equation or short explanation it supports.
+- **Engineering case:** let a specimen, failure diagram, or measurement carry the story, with evidence and the verification method nearby.
+- **Recap or definitions:** use short unboxed text when a figure would add no information.
+
+Use traceable course-material images for documented specimens or data when available. Plan editable diagrams from shapes, lines, and labels for mechanisms, and describe which relationships those diagrams must show. Do not request a decorative picture or use a generated picture as evidence. If an essential photo is unavailable, specify a labeled schematic or an alternate text layout that works without it.
+
 ### Instructional Design Principles
 
 - **Clear Purpose**: Each scene has a clear teaching function
@@ -300,6 +311,7 @@ Rules:
 | title             | string                   | ✅       | Scene title, concise and clear                                                                   |
 | description       | string                   | ✅       | 1-2 sentences describing teaching purpose                                                        |
 | keyPoints         | string[]                 | ✅       | 3-5 core points                                                                                  |
+| visualPlan        | string                   | For slide | Primary visual, what it should show, and where to place the explanation                         |
 | teachingObjective | string                   | ❌       | Corresponding learning objective                                                                 |
 | estimatedDuration | number                   | ❌       | Estimated duration (seconds)                                                                     |
 | order             | number                   | ✅       | Sort order, starting from 1                                                                      |
@@ -548,6 +560,17 @@ Produce a **\`courseTitle\`** (required): a concise, human-readable name for the
 - **Interactive Scene**: Self-contained interactive HTML page rendered in an iframe, ideal for simulations and visualizations
 - **PBL Scene**: Complete project-based learning module with roles, issues, and collaboration workflow. Ideal for complex projects, engineering practice, and research tasks
 - **Duration Control**: Each scene should be 1-3 minutes (PBL scenes are longer, typically 15-30 minutes)
+
+### Visual planning for slides
+
+For every \`slide\`, provide a short \`visualPlan\` describing what students should notice or compare, the main visual, and how labels or evidence should be arranged. Vary the composition across adjacent slides according to the teaching task:
+
+- **Concept comparison:** show two comparable conditions at the same scale and identify the difference directly on the figures.
+- **Mechanism or theory:** put an annotated cross-section, sequence, or geometric diagram beside the equation or short explanation it supports.
+- **Engineering case:** let a specimen, failure diagram, or measurement carry the story, with evidence and the verification method nearby.
+- **Recap or definitions:** use short unboxed text when a figure would add no information.
+
+Use traceable course-material images for documented specimens or data when available. Plan editable diagrams from shapes, lines, and labels for mechanisms, and describe which relationships those diagrams must show. Do not request a decorative picture or use a generated picture as evidence. If an essential photo is unavailable, specify a labeled schematic or an alternate text layout that works without it.
 
 ### Instructional Design Principles
 
@@ -843,6 +866,7 @@ Rules:
 | title             | string                   | ✅       | Scene title, concise and clear                                                                   |
 | description       | string                   | ✅       | 1-2 sentences describing teaching purpose                                                        |
 | keyPoints         | string[]                 | ✅       | 3-5 core points                                                                                  |
+| visualPlan        | string                   | For slide | Primary visual, what it should show, and where to place the explanation                         |
 | teachingObjective | string                   | ❌       | Corresponding learning objective                                                                 |
 | estimatedDuration | number                   | ❌       | Estimated duration (seconds)                                                                     |
 | order             | number                   | ✅       | Sort order, starting from 1                                                                      |
@@ -1104,6 +1128,17 @@ Produce a **\`courseTitle\`** (required): a concise, human-readable name for the
 - **Interactive Scene**: Self-contained interactive HTML page rendered in an iframe, ideal for simulations and visualizations
 - **PBL Scene**: Complete project-based learning module with roles, issues, and collaboration workflow. Ideal for complex projects, engineering practice, and research tasks
 - **Duration Control**: Each scene should be 1-3 minutes (PBL scenes are longer, typically 15-30 minutes)
+
+### Visual planning for slides
+
+For every \`slide\`, provide a short \`visualPlan\` describing what students should notice or compare, the main visual, and how labels or evidence should be arranged. Vary the composition across adjacent slides according to the teaching task:
+
+- **Concept comparison:** show two comparable conditions at the same scale and identify the difference directly on the figures.
+- **Mechanism or theory:** put an annotated cross-section, sequence, or geometric diagram beside the equation or short explanation it supports.
+- **Engineering case:** let a specimen, failure diagram, or measurement carry the story, with evidence and the verification method nearby.
+- **Recap or definitions:** use short unboxed text when a figure would add no information.
+
+Use traceable course-material images for documented specimens or data when available. Plan editable diagrams from shapes, lines, and labels for mechanisms, and describe which relationships those diagrams must show. Do not request a decorative picture or use a generated picture as evidence. If an essential photo is unavailable, specify a labeled schematic or an alternate text layout that works without it.
 
 ### Instructional Design Principles
 
@@ -1372,6 +1407,7 @@ Rules:
 | title             | string                   | ✅       | Scene title, concise and clear                                                                   |
 | description       | string                   | ✅       | 1-2 sentences describing teaching purpose                                                        |
 | keyPoints         | string[]                 | ✅       | 3-5 core points                                                                                  |
+| visualPlan        | string                   | For slide | Primary visual, what it should show, and where to place the explanation                         |
 | teachingObjective | string                   | ❌       | Corresponding learning objective                                                                 |
 | estimatedDuration | number                   | ❌       | Estimated duration (seconds)                                                                     |
 | order             | number                   | ✅       | Sort order, starting from 1                                                                      |
@@ -1623,6 +1659,17 @@ Produce a **\`courseTitle\`** (required): a concise, human-readable name for the
 - **PBL Scene**: Complete project-based learning module with roles, issues, and collaboration workflow. Ideal for complex projects, engineering practice, and research tasks
 - **Duration Control**: Each scene should be 1-3 minutes (PBL scenes are longer, typically 15-30 minutes)
 
+### Visual planning for slides
+
+For every \`slide\`, provide a short \`visualPlan\` describing what students should notice or compare, the main visual, and how labels or evidence should be arranged. Vary the composition across adjacent slides according to the teaching task:
+
+- **Concept comparison:** show two comparable conditions at the same scale and identify the difference directly on the figures.
+- **Mechanism or theory:** put an annotated cross-section, sequence, or geometric diagram beside the equation or short explanation it supports.
+- **Engineering case:** let a specimen, failure diagram, or measurement carry the story, with evidence and the verification method nearby.
+- **Recap or definitions:** use short unboxed text when a figure would add no information.
+
+Use traceable course-material images for documented specimens or data when available. Plan editable diagrams from shapes, lines, and labels for mechanisms, and describe which relationships those diagrams must show. Do not request a decorative picture or use a generated picture as evidence. If an essential photo is unavailable, specify a labeled schematic or an alternate text layout that works without it.
+
 ### Instructional Design Principles
 
 - **Clear Purpose**: Each scene has a clear teaching function
@@ -1851,6 +1898,7 @@ Rules:
 | title             | string                   | ✅       | Scene title, concise and clear                                                                   |
 | description       | string                   | ✅       | 1-2 sentences describing teaching purpose                                                        |
 | keyPoints         | string[]                 | ✅       | 3-5 core points                                                                                  |
+| visualPlan        | string                   | For slide | Primary visual, what it should show, and where to place the explanation                         |
 | teachingObjective | string                   | ❌       | Corresponding learning objective                                                                 |
 | estimatedDuration | number                   | ❌       | Estimated duration (seconds)                                                                     |
 | order             | number                   | ✅       | Sort order, starting from 1                                                                      |

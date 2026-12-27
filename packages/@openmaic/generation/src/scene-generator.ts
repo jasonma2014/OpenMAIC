@@ -714,6 +714,7 @@ async function generateSlideContent(
     description: outline.description,
     keyPoints: (outline.keyPoints || []).map((p, i) => `${i + 1}. ${p}`).join('\n'),
     elements: '（根据要点自动生成）',
+    visualPlan: typeof outline.visualPlan === 'string' ? outline.visualPlan.trim() : '',
     assignedImages: assignedImagesText,
     canvas_width: canvasWidth,
     canvas_height: canvasHeight,

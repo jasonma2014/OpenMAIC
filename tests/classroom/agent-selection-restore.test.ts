@@ -11,9 +11,22 @@ import {
   restoreAgentSelection,
   type AgentSelection,
 } from '@/lib/orchestration/registry/agent-selection';
+import { classroomAgentIds } from '@/lib/orchestration/registry/store';
 
 const PRESETS = new Set(['default-1', 'default-2', 'default-3', 'default-4']);
 const isPresetAgent = (id: string) => PRESETS.has(id);
+
+describe('school classroom participants', () => {
+  it('filters saved simulated students only in school classrooms', () => {
+    const saved = ['default-1', 'default-3', 'default-2', 'default-4'];
+    expect(classroomAgentIds(saved, true)).toEqual(['default-1', 'default-2']);
+    expect(classroomAgentIds(saved, false)).toEqual(saved);
+  });
+
+  it('provides teaching staff when a saved selection contains only simulated students', () => {
+    expect(classroomAgentIds(['default-3', 'default-4'], true)).toEqual(['default-1', 'default-2']);
+  });
+});
 
 describe('restoreAgentSelection', () => {
   it('keeps a user-set preset selection even when the stage has generated agents', () => {

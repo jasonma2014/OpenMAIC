@@ -20,7 +20,7 @@ it('pins representative system and user prompts for every scene kind', async () 
     };
 
   await generateSceneContent(
-    slideOutline(),
+    { ...slideOutline(), visualPlan: 'Compare the two data flows side by side.' },
     capture(
       'slide',
       JSON.stringify({ elements: [], background: { type: 'solid', color: '#fff' } }),

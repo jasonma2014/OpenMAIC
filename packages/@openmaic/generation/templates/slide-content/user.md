@@ -7,6 +7,10 @@
 - **Key Points**:
   {{keyPoints}}
 
+{{#if visualPlan}}
+- **Visual plan**: {{visualPlan}}
+{{/if}}
+
 {{teacherContext}}
 
 ## Available Resources

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { isSaasEnabled } from '@/lib/config/feature-flags';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { openSaasDb } from '@/lib/saas/db';
@@ -11,6 +12,11 @@ import { generateSchoolLesson } from '@/lib/saas/generation-runner';
 
 export const runtime = 'nodejs';
 export const maxDuration = 800;
+
+const retrySchema = z.object({
+  stageId: z.uuid(),
+  failedAttempts: z.number().int().min(1).max(2_147_483_646),
+});
 
 function authorized(request: NextRequest): boolean {
   const expected = process.env.OPENMAIC_WORKER_SECRET?.trim() ?? '';
@@ -34,10 +40,27 @@ function authorized(request: NextRequest): boolean {
 export async function POST(request: NextRequest) {
   if (!isSaasEnabled() || !authorized(request))
     return apiError('INVALID_REQUEST', 404, 'Not found');
-  const body = (await request.json().catch(() => ({}))) as { limit?: number };
+  const body = ((await request.json().catch(() => null)) ?? {}) as {
+    limit?: number;
+    retry?: unknown;
+  };
   const limit = Math.min(Math.max(Number(body.limit) || 1, 1), 10);
   try {
     const db = await openSaasDb();
+    if (body.retry !== undefined) {
+      const parsed = retrySchema.safeParse(body.retry);
+      if (!parsed.success) return apiError('INVALID_REQUEST', 400, '无效的重试请求');
+      const { stageId, failedAttempts } = parsed.data;
+      const result = await db.query<{ org_id: string }>(
+        "SELECT org_id FROM saas_generation_jobs WHERE stage_id = $1 AND status = 'failed' AND attempts = $2",
+        [stageId, failedAttempts],
+      );
+      const job = result.rows[0];
+      const claimed = job
+        ? await generateSchoolLesson(stageId, job.org_id, request.nextUrl.origin, failedAttempts)
+        : false;
+      return apiSuccess({ reclaimed: 0, ran: [{ stageId, claimed }] });
+    }
     const reclaimed = await reclaimExpiredSchoolGenerationJobs(db);
     const ran: Array<{ stageId: string; claimed: boolean }> = [];
     for (let index = 0; index < limit; index += 1) {

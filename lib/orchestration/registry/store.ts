@@ -272,6 +272,20 @@ export const useAgentRegistry = create<AgentRegistryState>()(
   ),
 );
 
+/** Apply the school classroom roster policy without modifying saved preferences. */
+export function classroomAgentIds(
+  agentIds: string[],
+  schoolClassroom: boolean,
+  agents = useAgentRegistry.getState().agents,
+): string[] {
+  if (!schoolClassroom) return agentIds;
+  const staff = agentIds.filter((id) => {
+    const role = agents[id]?.role;
+    return role === 'teacher' || role === 'assistant';
+  });
+  return staff.length ? staff : ['default-1', 'default-2'];
+}
+
 /**
  * Convert agents to roundtable participants
  * Maps agent roles to participant roles for the UI

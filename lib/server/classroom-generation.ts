@@ -274,6 +274,7 @@ export async function generateClassroom(
   },
 ): Promise<GenerateClassroomResult> {
   const { requirement, pdfContent } = input;
+  const slidePresentation = options.stageId !== undefined && input.enableTTS === false;
 
   await options.onProgress?.({
     step: 'initializing',
@@ -565,7 +566,12 @@ export async function generateClassroom(
   });
 
   const outlinesResult = await generateSceneOutlinesFromRequirements(
-    requirements,
+    slidePresentation
+      ? {
+          ...requirements,
+          requirement: `${requirement}\n\nPrepare a static slide presentation. Use only slide scenes. Present experiments as diagrams or worked examples, and present questions and explanations as ordinary slides. Do not create interactive widgets, quizzes, or project-based learning scenes.`,
+        }
+      : requirements,
     pdfText,
     undefined,
     aiCall,
@@ -582,7 +588,11 @@ export async function generateClassroom(
     throw new Error(outlinesResult.error || 'Failed to generate scene outlines');
   }
 
-  const { languageDirective, courseTitle, outlines } = outlinesResult.data;
+  const { languageDirective, courseTitle, outlines: generatedOutlines } = outlinesResult.data;
+  // Enforce the format even when the model ignores the prompt.
+  const outlines = slidePresentation
+    ? generatedOutlines.map((outline) => ({ ...outline, type: 'slide' as const }))
+    : generatedOutlines;
   log.info(
     `Generated ${outlines.length} scene outlines (languageDirective: ${languageDirective}, courseTitle: ${courseTitle ?? 'n/a'})`,
   );
@@ -655,9 +665,9 @@ export async function generateClassroom(
     let generatedScenes = 0;
 
     for (const [index, outline] of outlines.entries()) {
-      const safeOutline = applyOutlineFallbacks(outline, true, {
-        allowProceduralSkill: vocationalActive,
-      });
+      const safeOutline = slidePresentation
+        ? outline
+        : applyOutlineFallbacks(outline, true, { allowProceduralSkill: vocationalActive });
       const progressStart = 30 + Math.floor((index / Math.max(outlines.length, 1)) * 60);
 
       await options.onProgress?.({

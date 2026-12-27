@@ -2,6 +2,7 @@
   "name": "openmaic",
   "version": "1.0.3",
   "private": true,
+  "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=22.19.0"
@@ -20,6 +21,8 @@
     "check:i18n-keys": "node scripts/check-i18n-keys.mjs",
     "check:node-engine": "node scripts/check-node-engine-contract.mjs",
     "check:package-versions": "node scripts/check-package-version-bumps.mjs",
+    "db:init": "node --import tsx scripts/db-init.mts",
+    "db:check": "node scripts/db-target.mjs check",
     "check": "prettier . --check",
     "format": "prettier . --write",
     "test": "vitest run",

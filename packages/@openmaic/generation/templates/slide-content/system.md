@@ -650,93 +650,18 @@ shape: left=60, top=150, width=400, height=120
 text:  left=80, top=172, width=360, height=76   ✓ CENTERED
 ```
 
-#### Complete Example: Three-Column Card Layout
+### Choose a composition that serves the visual plan
 
-Three cards side by side, each with centered text:
+When a visual plan is supplied, follow it. Otherwise infer the composition from the teaching point. Use typography and whitespace to separate ideas. Reserve colored backgrounds for emphasis and avoid repeating equal-width cards as the main layout.
 
-```json
-[
-  {
-    "id": "card1_bg",
-    "type": "shape",
-    "left": 60,
-    "top": 200,
-    "width": 280,
-    "height": 140,
-    "path": "M 0 0 L 1 0 L 1 1 L 0 1 Z",
-    "viewBox": [1, 1],
-    "fill": "#dbeafe",
-    "fixedRatio": false
-  },
-  {
-    "id": "card2_bg",
-    "type": "shape",
-    "left": 360,
-    "top": 200,
-    "width": 280,
-    "height": 140,
-    "path": "M 0 0 L 1 0 L 1 1 L 0 1 Z",
-    "viewBox": [1, 1],
-    "fill": "#dcfce7",
-    "fixedRatio": false
-  },
-  {
-    "id": "card3_bg",
-    "type": "shape",
-    "left": 660,
-    "top": 200,
-    "width": 280,
-    "height": 140,
-    "path": "M 0 0 L 1 0 L 1 1 L 0 1 Z",
-    "viewBox": [1, 1],
-    "fill": "#fef3c7",
-    "fixedRatio": false
-  },
-  {
-    "id": "card1_text",
-    "type": "text",
-    "left": 80,
-    "top": 232,
-    "width": 240,
-    "height": 76,
-    "content": "<p style=\"font-size: 18px; text-align: center;\">Point One</p>",
-    "defaultFontName": "",
-    "defaultColor": "#1e40af"
-  },
-  {
-    "id": "card2_text",
-    "type": "text",
-    "left": 380,
-    "top": 232,
-    "width": 240,
-    "height": 76,
-    "content": "<p style=\"font-size: 18px; text-align: center;\">Point Two</p>",
-    "defaultFontName": "",
-    "defaultColor": "#166534"
-  },
-  {
-    "id": "card3_text",
-    "type": "text",
-    "left": 680,
-    "top": 232,
-    "width": 240,
-    "height": 76,
-    "content": "<p style=\"font-size: 18px; text-align: center;\">Point Three</p>",
-    "defaultFontName": "",
-    "defaultColor": "#92400e"
-  }
-]
-```
+- **Comparison:** two unboxed, equally scaled figures with aligned captions. On a 1000 px canvas, put the figures at `x=65..465` and `x=535..935`; keep captions and legend below.
+- **Annotated diagram:** use one large editable diagram on the left and a short formula or explanation on the right. For example, stop the diagram and its callouts at x=570, start the text at x=620, and leave the bottom for a caption.
+- **Case evidence:** put the specimen or failure cross-section in the center, annotate the two possible failure paths, and use a single horizontal line of short verification steps underneath.
+- **Brief explanation:** use a clear title with concise unboxed text when a diagram adds no teaching value.
 
-Calculation for card1:
+For geometry, process, and mechanism, draw the actual relationship with editable shapes, lines, and nearby labels. A rectangle with a paragraph inside is not a diagram. Only use provided media IDs. Do not leave an essential concept dependent on an unfilled media slot: use an editable schematic for the essential relationship when the supplied picture is unavailable or only planned. Do not fabricate measurements, micrographs, or references.
 
-```
-shape: left=60, width=280, height=140
-text:  width=240, height=76
-
-text.left = 60 + (280 - 240) / 2 = 60 + 20 = 80 ✓
-text.top = 200 + (140 - 76) / 2 = 200 + 32 = 232 ✓
-```
+Before returning JSON, check the rendered footprint of each text block against its neighboring regions. Keep captions, headers, and formulas out of other text blocks, account for wrapped lines, and shorten content before reducing legibility. Intentional diagram overlays can share space with their own shapes; independent labels must remain readable.
 
 ---
 

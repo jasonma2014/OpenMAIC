@@ -76,6 +76,7 @@ next-env.d.ts
 /docs/*
 !/docs/mingke-next-stage.md
 !/docs/university-platform-roadmap.md
+!/docs/nau-nscdl2026-053-response-check.md
 !/docs/university-platform-deeptutor-adoption.md
 !/docs/university-inline-quiz-prd.md
 !/docs/evidence/

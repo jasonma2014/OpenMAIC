@@ -20,7 +20,7 @@ import { useStageStore, useCanvasStore } from '@/lib/store';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { BrandLockup } from '@/components/brand/brand-lockup';
 import { useNearViewport } from '@/lib/hooks/use-near-viewport';
-import type { SceneType, SlideContent, InteractiveContent } from '@/lib/types/stage';
+import type { Scene, SceneType, SlideContent, InteractiveContent } from '@/lib/types/stage';
 import { PENDING_SCENE_ID } from '@/lib/store/stage';
 
 interface SceneSidebarProps {
@@ -29,6 +29,7 @@ interface SceneSidebarProps {
   readonly onSceneSelect?: (sceneId: string) => void;
   readonly onRetryOutline?: (outlineId: string) => Promise<void>;
   readonly isCourseComplete?: boolean;
+  readonly visibleScenes?: Scene[];
 }
 
 const DEFAULT_WIDTH = 220;
@@ -41,6 +42,7 @@ export function SceneSidebar({
   onSceneSelect,
   onRetryOutline,
   isCourseComplete,
+  visibleScenes,
 }: SceneSidebarProps) {
   const { t } = useI18n();
   const router = useRouter();
@@ -147,7 +149,7 @@ export function SceneSidebar({
           data-testid="scene-list"
           className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-2 scrollbar-hide pt-1"
         >
-          {scenes.map((scene, index) => {
+          {(visibleScenes ?? scenes).map((scene, index) => {
             const isActive = currentSceneId === scene.id;
             const Icon = getSceneTypeIcon(scene.type);
             const isSlide = scene.type === 'slide';

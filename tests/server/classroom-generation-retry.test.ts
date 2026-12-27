@@ -583,6 +583,37 @@ describe('classroom scene generation retries', () => {
     expect(mocks.generateTTSForClassroom).not.toHaveBeenCalled();
   });
 
+  it('renders interactive and quiz outlines as slides for a school lesson without narration', async () => {
+    mocks.generateSceneOutlinesFromRequirements.mockResolvedValueOnce({
+      success: true,
+      data: {
+        languageDirective: 'Use English.',
+        outlines: [
+          { ...outline, type: 'interactive', widgetType: 'procedural-skill', title: 'Experiment' },
+          { ...outline, id: 'outline-2', type: 'quiz', order: 2, title: 'Practice question' },
+        ],
+      },
+    });
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateSceneActions.mockResolvedValue([{ id: 'speech', type: 'speech', text: 'Notes' }]);
+    const { generateClassroom } = await import('@/lib/server/classroom-generation');
+
+    const result = await generateClassroom(
+      { requirement: 'Teach retry basics', enableTTS: false },
+      { stageId: 'school-lesson', baseUrl: 'http://localhost' },
+    );
+
+    expect(mocks.generateSceneOutlinesFromRequirements.mock.calls[0][0].requirement).toContain(
+      'Use only slide scenes',
+    );
+    expect(result.scenes.map(({ title, type }) => [title, type])).toEqual([
+      ['Experiment', 'slide'],
+      ['Practice question', 'slide'],
+    ]);
+    expect(result.scenes[0].actions).toEqual([{ id: 'speech', type: 'speech', text: 'Notes' }]);
+    expect(mocks.generateTTSForClassroom).not.toHaveBeenCalled();
+  });
+
   it('reports skipped TTS coverage and a warning when enabled TTS writes nothing', async () => {
     mocks.generateSceneContent.mockResolvedValue(slideContent);
     mocks.generateTTSForClassroom.mockResolvedValue({ written: 0, total: 2 });

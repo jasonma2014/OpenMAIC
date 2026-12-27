@@ -37,7 +37,7 @@ export interface CanvasToolbarProps {
   readonly onToggleChat?: () => void;
   readonly onPrevSlide: () => void;
   readonly onNextSlide: () => void;
-  readonly onPlayPause: () => void;
+  readonly onPlayPause?: () => void;
   readonly onWhiteboardClose: () => void;
   readonly showStopDiscussion?: boolean;
   readonly onStopDiscussion?: () => void;
@@ -129,7 +129,7 @@ export function CanvasToolbar({
   const remainingSoftCloseSeconds = useSoftCloseCountdown(softCloseDeadline);
   const canGoPrev = currentSceneIndex > 0;
   const canGoNext = currentSceneIndex < scenesCount - 1;
-  const showPlayPause = !isLiveSession;
+  const showPlayPause = !!onPlayPause && !isLiveSession;
 
   const whiteboardElementCount = useStageStore(
     (s) => s.stage?.whiteboard?.[0]?.elements?.length || 0,

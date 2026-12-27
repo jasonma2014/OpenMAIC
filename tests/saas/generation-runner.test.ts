@@ -131,7 +131,7 @@ it('persists a playable school lesson and imports its narration once across repe
             {
               id: 'speech',
               type: 'speech',
-              text: '认识分数',
+              text: '认识\u0000分数\ud800。🧮',
               audioId: 'transport',
               audioUrl: `http://localhost/api/classroom-media/${mediaClassroomId}/audio/speech.mp3`,
             },
@@ -167,6 +167,7 @@ it('persists a playable school lesson and imports its narration once across repe
   expect(speech).not.toHaveProperty('audioUrl');
   expect(speech.type).toBe('speech');
   if (speech.type !== 'speech') throw new Error('Missing narration');
+  expect(speech.text).toBe('认识�分数�。🧮');
   const audio = await assets.resolve({ key: school.id }, speech.audioId!);
   expect(new TextDecoder().decode(audio?.bytes)).toBe('audio');
   expect(await assets.resolve({ key: 'another-school' }, speech.audioId!)).toBeNull();
@@ -251,6 +252,7 @@ it('resumes a crashed write-back from its checkpoint instead of paying for gener
   });
   await startSchoolGeneration(db, actor, lesson.stageId, {
     requirement: '断点',
+    enableTTS: false,
     lessonBrief: {
       grade: '三年级',
       textbook: '数学',
@@ -259,7 +261,27 @@ it('resumes a crashed write-back from its checkpoint instead of paying for gener
       baseline: '会平均分',
     },
   });
-  await generateSchoolLesson(lesson.stageId, school.id, 'http://localhost');
+  let checkpointConnectionDrops = 0;
+  const checkpointDb: SaasDb = {
+    ...db,
+    query: async (sql, params) => {
+      if (
+        sql.includes('SET checkpoint = $3::jsonb') &&
+        sql.includes("AND status = 'running'") &&
+        checkpointConnectionDrops === 0
+      ) {
+        checkpointConnectionDrops += 1;
+        throw new Error('Connection terminated unexpectedly');
+      }
+      return db.query(sql, params);
+    },
+  };
+  mocks.db = checkpointDb;
+  try {
+    await generateSchoolLesson(lesson.stageId, school.id, 'http://localhost');
+  } finally {
+    mocks.db = db;
+  }
   expect(await readSchoolGeneration(db, actor, lesson.stageId)).toMatchObject({
     status: 'queued',
     attempts: 1,
@@ -275,4 +297,5 @@ it('resumes a crashed write-back from its checkpoint instead of paying for gener
   });
   const saved = await store.loadDocument(lesson.stageId);
   expect(saved?.scenes).toHaveLength(1);
+  expect(saved?.stage).toHaveProperty('autoSynthesizeNarration', false);
 });

@@ -40,11 +40,21 @@ import { createAudioPlayer } from '@/lib/utils/audio-player';
 import { useDiscussionTTS } from '@/lib/hooks/use-discussion-tts';
 import { useWidgetIframeStore } from '@/lib/store/widget-iframe';
 import type { AudioIndicatorState } from '@/components/roundtable/audio-indicator';
-import type { Action, DiscussionAction, SpeechAction } from '@/lib/types/action';
+import type {
+  Action,
+  DiscussionAction,
+  LegacySpeechAction,
+  SpeechAction,
+} from '@/lib/types/action';
 import { cn } from '@/lib/utils';
 import { ChatArea, type ChatAreaRef } from '@/components/chat/chat-area';
 import type { SessionCleanupPayload } from '@/components/chat/use-chat-sessions';
-import { agentsToParticipants, useAgentRegistry } from '@/lib/orchestration/registry/store';
+import {
+  agentsToParticipants,
+  classroomAgentIds,
+  useAgentRegistry,
+} from '@/lib/orchestration/registry/store';
+import { useSaasMode } from '@/components/saas/saas-mode';
 import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import {
   AlertDialog,
@@ -62,7 +72,11 @@ import type {
   PlaybackInteractiveComponentPick,
   PlaybackInteractivePickerState,
 } from '@/components/scene-renderers/InteractiveIframeHost';
-import { isCoursewareReferenceEnabled, isPiChatEnabled } from '@/lib/config/feature-flags';
+import {
+  isCoursewareReferenceEnabled,
+  isPiChatEnabled,
+  isUniversityModePublic,
+} from '@/lib/config/feature-flags';
 import {
   getSlideElementPresentation,
   getSlideElementTypeLabel,
@@ -147,7 +161,32 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const failedOutlines = useStageStore.use.failedOutlines();
     const generationComplete = useStageStore.use.generationComplete();
 
-    const currentScene = getCurrentScene();
+    const slidePresentation = useMemo(
+      () =>
+        stage?.autoSynthesizeNarration === false &&
+        !scenes.some((scene) =>
+          scene.actions?.some(
+            (action) =>
+              action.type === 'speech' &&
+              (action.audioId || (action as LegacySpeechAction).audioUrl),
+          ),
+        ),
+      [scenes, stage?.autoSynthesizeNarration],
+    );
+    const visibleScenes = useMemo(() => {
+      if (!slidePresentation) return scenes;
+      const slides = scenes.filter((scene) => scene.type === 'slide');
+      return slides.length ? slides : scenes;
+    }, [scenes, slidePresentation]);
+    const currentScene = slidePresentation
+      ? (visibleScenes.find((scene) => scene.id === currentSceneId) ?? visibleScenes[0] ?? null)
+      : getCurrentScene();
+
+    useEffect(() => {
+      if (slidePresentation && currentScene && currentScene.id !== currentSceneId) {
+        setCurrentSceneId(currentScene.id);
+      }
+    }, [currentScene, currentSceneId, setCurrentSceneId, slidePresentation]);
     const piChatEnabled = isPiChatEnabled();
     const coursewareReferenceEnabled = isCoursewareReferenceEnabled();
     const [elementPickActive, setElementPickActiveState] = useState(false);
@@ -227,7 +266,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const [pendingSceneId, setPendingSceneId] = useState<string | null>(null);
     const sceneSwitchRequestRef = useRef(0);
     const sceneSwitchConfirmingRef = useRef(false);
-    const [isPresenting, setIsPresenting] = useState(false);
+    const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+    const [isViewportPresentation, setIsViewportPresentation] = useState(false);
+    const isPresenting = isNativeFullscreen || isViewportPresentation;
     const [controlsVisible, setControlsVisible] = useState(true);
     const [isPresentationInteractionActive, setIsPresentationInteractionActive] = useState(false);
 
@@ -236,7 +277,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const setWhiteboardOpenManually = useCanvasStore.use.setWhiteboardOpenManually();
 
     // Selected agents from settings store (Zustand)
-    const selectedAgentIds = useSettingsStore((s) => s.selectedAgentIds);
+    const schoolClassroom = useSaasMode() || isUniversityModePublic();
+    const preferredAgentIds = useSettingsStore((s) => s.selectedAgentIds);
+    const agentsRecord = useAgentRegistry((s) => s.agents);
+    const selectedAgentIds = useMemo(
+      () => classroomAgentIds(preferredAgentIds, schoolClassroom, agentsRecord),
+      [preferredAgentIds, schoolClassroom, agentsRecord],
+    );
     const ttsMuted = useSettingsStore((s) => s.ttsMuted);
     const ttsEnabled = useSettingsStore((s) => s.ttsEnabled);
 
@@ -248,7 +295,6 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     // Resolved AgentConfig array for hooks that need full agent objects
     // Subscribe to the agents record so voiceConfig changes trigger re-resolution
-    const agentsRecord = useAgentRegistry((s) => s.agents);
     const selectedAgents = useMemo(
       () =>
         selectedAgentIds.map((id) => agentsRecord[id]).filter((a): a is AgentConfig => a != null),
@@ -598,6 +644,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       const stageElement = stageRef.current;
       if (!stageElement) return;
 
+      if (isViewportPresentation) {
+        setIsViewportPresentation(false);
+        return;
+      }
       try {
         if (document.fullscreenElement === stageElement) {
           // Unlock Escape key before exiting fullscreen
@@ -616,15 +666,20 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         setSidebarCollapsed(true);
         setChatAreaCollapsed(true);
       } catch {
+        if (slidePresentation && document.fullscreenElement !== stageElement) {
+          setSidebarCollapsed(true);
+          setIsViewportPresentation(true);
+          return;
+        }
         // Firefox may deny fullscreen from certain keyboard events (e.g. F11)
         console.warn('[Presentation] Fullscreen request denied — browser policy');
       }
-    }, [setChatAreaCollapsed, setSidebarCollapsed]);
+    }, [isViewportPresentation, setChatAreaCollapsed, setSidebarCollapsed, slidePresentation]);
 
     useEffect(() => {
       const onFullscreenChange = () => {
         const active = document.fullscreenElement === stageRef.current;
-        setIsPresenting(active);
+        setIsNativeFullscreen(active);
 
         if (!active) {
           // Ensure keyboard unlock on any fullscreen exit
@@ -751,7 +806,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         const hasPlayableActions =
           !!currentScene?.actions &&
           (currentScene.actions.length > 0 || currentScene.type === 'slide');
-        if (!currentScene || !hasPlayableActions) {
+        if (slidePresentation || !currentScene || !hasPlayableActions) {
           setEngineMode('idle');
           activeSceneIdRef.current = currentSceneId;
 
@@ -885,7 +940,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           },
           isAgentSelected: (agentId) => {
             const ids = useSettingsStore.getState().selectedAgentIds;
-            return ids.includes(agentId);
+            return classroomAgentIds(ids, schoolClassroom).includes(agentId);
           },
           getPlaybackSpeed: () => useSettingsStore.getState().playbackSpeed || 1,
           canAutoSynthesizeNarration: () =>
@@ -986,7 +1041,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         cancelled = true;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- Only re-run when scene changes, functions are stable refs
-    }, [currentScene]);
+    }, [currentScene, slidePresentation]);
 
     // Cleanup on unmount
     useEffect(() => {
@@ -1174,7 +1229,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // play/pause toggle
     const handlePlayPause = useCallback(async () => {
       const engine = engineRef.current;
-      if (!engine || activeQuizRound.current) return;
+      if (slidePresentation || !engine || activeQuizRound.current) return;
 
       const mode = engine.getMode();
       if (mode === 'playing' || mode === 'live') {
@@ -1213,7 +1268,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           engine.continuePlayback();
         }
       }
-    }, [playbackCompleted, currentScene, saveSceneResumePosition]);
+    }, [playbackCompleted, currentScene, saveSceneResumePosition, slidePresentation]);
 
     const onActiveQuizRoundChange = useCallback(
       (round: ActiveQuizRound | null) => {
@@ -1232,7 +1287,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     );
 
     // get scene information
-    const isPendingScene = currentSceneId === PENDING_SCENE_ID;
+    const isPendingScene = !slidePresentation && currentSceneId === PENDING_SCENE_ID;
     const hasNextPending = generatingOutlines.length > 0;
     // True when every outline has materialized into a scene and nothing is
     // currently generating — signals the classroom has finished and the user
@@ -1245,40 +1300,47 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const isCourseComplete =
       generationComplete ||
       (outlines.length > 0 && scenes.length === outlines.length && generatingOutlines.length === 0);
-    const canAdvanceToPendingSlot = hasNextPending || isCourseComplete;
+    const canAdvanceToPendingSlot = !slidePresentation && (hasNextPending || isCourseComplete);
 
     // previous scene (gated)
     const handlePreviousScene = useCallback(() => {
       if (isPendingScene) {
         // From pending page → go to last real scene
-        if (scenes.length > 0) {
-          void gatedSceneSwitch(scenes[scenes.length - 1].id);
+        if (visibleScenes.length > 0) {
+          void gatedSceneSwitch(visibleScenes[visibleScenes.length - 1].id);
         }
         return;
       }
-      const currentIndex = scenes.findIndex((s) => s.id === currentSceneId);
+      const currentIndex = visibleScenes.findIndex((s) => s.id === currentScene?.id);
       if (currentIndex > 0) {
-        void gatedSceneSwitch(scenes[currentIndex - 1].id);
+        void gatedSceneSwitch(visibleScenes[currentIndex - 1].id);
       }
-    }, [currentSceneId, gatedSceneSwitch, isPendingScene, scenes]);
+    }, [currentScene?.id, gatedSceneSwitch, isPendingScene, visibleScenes]);
 
     // next scene (gated)
     const handleNextScene = useCallback(() => {
       if (isPendingScene) return; // Already on pending, nowhere to go
-      const currentIndex = scenes.findIndex((s) => s.id === currentSceneId);
-      if (currentIndex < scenes.length - 1) {
-        void gatedSceneSwitch(scenes[currentIndex + 1].id);
+      const currentIndex = visibleScenes.findIndex((s) => s.id === currentScene?.id);
+      if (currentIndex < visibleScenes.length - 1) {
+        void gatedSceneSwitch(visibleScenes[currentIndex + 1].id);
       } else if (canAdvanceToPendingSlot) {
         // On last real scene → advance to pending slot (generating or completion page)
         void gatedSceneSwitch(PENDING_SCENE_ID);
       }
-    }, [currentSceneId, gatedSceneSwitch, canAdvanceToPendingSlot, isPendingScene, scenes]);
+    }, [
+      currentScene?.id,
+      gatedSceneSwitch,
+      canAdvanceToPendingSlot,
+      isPendingScene,
+      visibleScenes,
+    ]);
 
     const currentSceneIndex = isPendingScene
-      ? scenes.length
-      : scenes.findIndex((s) => s.id === currentSceneId);
-    const totalScenesCount = scenes.length + (canAdvanceToPendingSlot ? 1 : 0);
-    const showElementReference = piChatEnabled && coursewareReferenceEnabled && mode === 'playback';
+      ? visibleScenes.length
+      : visibleScenes.findIndex((s) => s.id === currentScene?.id);
+    const totalScenesCount = visibleScenes.length + (canAdvanceToPendingSlot ? 1 : 0);
+    const showElementReference =
+      !slidePresentation && piChatEnabled && coursewareReferenceEnabled && mode === 'playback';
     const canPickSlideElement = Boolean(
       showElementReference &&
       !whiteboardOpen &&
@@ -1513,13 +1575,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
         switch (event.key) {
           case 'ArrowLeft':
-            if (!isPresenting) return;
+            if (!isPresenting && !slidePresentation) return;
             event.preventDefault();
             handlePreviousScene();
             resetPresentationIdleTimer();
             break;
           case 'ArrowRight':
-            if (!isPresenting) return;
+            if (!isPresenting && !slidePresentation) return;
             event.preventDefault();
             handleNextScene();
             resetPresentationIdleTimer();
@@ -1528,7 +1590,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           case 'Spacebar':
             // During active QA/discussion, Roundtable owns Space for
             // buffer-level pause/resume — don't also fire engine play/pause.
-            if (chatSessionType === 'qa' || chatSessionType === 'discussion') break;
+            if (slidePresentation || chatSessionType === 'qa' || chatSessionType === 'discussion')
+              break;
             event.preventDefault();
             handlePlayPause();
             break;
@@ -1542,15 +1605,18 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             }
             break;
           case 'ArrowUp':
+            if (slidePresentation) break;
             event.preventDefault();
             setTTSVolume(ttsVolume + 0.1);
             break;
           case 'ArrowDown':
+            if (slidePresentation) break;
             event.preventDefault();
             setTTSVolume(ttsVolume - 0.1);
             break;
           case 'm':
           case 'M':
+            if (slidePresentation) break;
             event.preventDefault();
             setTTSMuted(!ttsMuted);
             break;
@@ -1561,6 +1627,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             break;
           case 'c':
           case 'C':
+            if (slidePresentation) break;
             event.preventDefault();
             setChatAreaCollapsed(!chatAreaCollapsed);
             break;
@@ -1586,6 +1653,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       setTTSMuted,
       setTTSVolume,
       sidebarCollapsed,
+      slidePresentation,
       togglePresentation,
       ttsMuted,
       ttsVolume,
@@ -1635,7 +1703,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // when entering Pro mode.
     const sceneViewerHeight = (() => {
       const headerHeight = isPresenting || hideHeader ? 0 : 80;
-      const roundtableHeight = mode === 'playback' && !isPresenting ? 192 : 0;
+      const roundtableHeight = mode === 'playback' && !isPresenting && !slidePresentation ? 192 : 0;
       return `calc(100% - ${headerHeight + roundtableHeight}px)`;
     })();
 
@@ -1644,6 +1712,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         ref={stageRef}
         className={cn(
           'flex-1 flex overflow-hidden bg-gray-50 dark:bg-gray-900',
+          isViewportPresentation && 'fixed inset-0 z-[130]',
           isPresenting && !controlsVisible && 'cursor-none',
         )}
       >
@@ -1652,7 +1721,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           onCollapseChange={setSidebarCollapsed}
           onSceneSelect={gatedSceneSwitch}
           onRetryOutline={onRetryOutline}
-          isCourseComplete={isCourseComplete}
+          isCourseComplete={isCourseComplete && !slidePresentation}
+          visibleScenes={slidePresentation ? visibleScenes : undefined}
         />
 
         {/* Main Content Area */}
@@ -1693,6 +1763,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               currentSceneIndex={currentSceneIndex}
               scenesCount={totalScenesCount}
               mode={mode}
+              slidePresentation={slidePresentation}
               engineState={canvasEngineState}
               isLiveSession={
                 chatIsStreaming ||
@@ -1707,10 +1778,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               sidebarCollapsed={sidebarCollapsed}
               chatCollapsed={chatAreaCollapsed}
               onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-              onToggleChat={() => setChatAreaCollapsed(!chatAreaCollapsed)}
+              onToggleChat={
+                slidePresentation ? undefined : () => setChatAreaCollapsed(!chatAreaCollapsed)
+              }
               onPrevSlide={handlePreviousScene}
               onNextSlide={handleNextScene}
-              onPlayPause={handlePlayPause}
+              onPlayPause={slidePresentation ? undefined : handlePlayPause}
               onWhiteboardClose={handleWhiteboardToggle}
               isPresenting={isPresenting}
               onTogglePresentation={togglePresentation}
@@ -1727,7 +1800,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               onToggleElementPick={handleToggleElementPick}
               onPickElement={handlePickElement}
               onCancelElementPick={() => setElementPickActive(false)}
-              hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
+              hideToolbar={
+                (mode === 'playback' && !slidePresentation) || (isPresenting && !controlsVisible)
+              }
               isPendingScene={isPendingScene}
               isCourseComplete={isCourseComplete}
               isGenerationFailed={
@@ -1742,7 +1817,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           </div>
 
           {/* Roundtable Area */}
-          {mode === 'playback' && (
+          {mode === 'playback' && !slidePresentation && (
             <div
               className={cn(
                 'transition-opacity duration-300',
@@ -1787,9 +1862,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                         selectionVersion: draft.selectionVersion,
                       }
                     : undefined;
-                  // Always clear Level-1 pause state — the closure may hold a stale
-                  // isDiscussionPaused value (e.g. voice input's onTranscription callback
-                  // captures onMessageSend before React re-renders with the updated state).
+                  // Clear the pause before starting the next chat turn.
                   setIsDiscussionPaused(false);
                   // Clear the sticky livePausedRef so the next agent-loop buffer
                   // starts unpaused. (pauseActiveLiveBuffer sets a ref that new
@@ -1924,76 +1997,78 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         {/* Chat Area — playback / autonomous always renders it here; Pro
           (edit) mode unmounts this whole PlaybackChromeRoot, so the
           edit branch has no chat. */}
-        <div className="flex shrink-0">
-          <ChatArea
-            ref={chatAreaRef}
-            width={chatAreaWidth}
-            onWidthChange={setChatAreaWidth}
-            collapsed={chatAreaCollapsed}
-            onCollapseChange={setChatAreaCollapsed}
-            activeBubbleId={activeBubbleId}
-            onActiveBubble={(id) => setActiveBubbleId(id)}
-            currentSceneId={currentSceneId}
-            currentActionIndex={currentPlaybackActionIndex}
-            canJumpToAction={canJumpToAction}
-            onJumpToAction={(sceneId, actionIndex) => {
-              void handleJumpToAction(sceneId, actionIndex);
-            }}
-            onLiveSpeech={(text, agentId) => {
-              // Capture epoch at call time — discard if scene has changed since
-              const epoch = sceneEpochRef.current;
-              // Use queueMicrotask to let any pending scene-switch reset settle first
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return; // stale — scene changed
-                setLiveSpeech(text);
-                if (agentId !== undefined) {
-                  setSpeakingAgentId(agentId);
-                }
-                if (text !== null || agentId) {
-                  setChatIsStreaming(true);
-                  setChatSessionType(chatAreaRef.current?.getActiveSessionType?.() ?? null);
-                  setIsTopicPending(false);
-                } else if (text === null && agentId === null) {
-                  setChatIsStreaming(false);
-                  // Don't clear chatSessionType here — it's needed by the stop
-                  // button when director cues user (cue_user → done → liveSpeech null).
-                  // It gets properly cleared in doSessionCleanup and scene change.
-                }
-              });
-            }}
-            onSpeechProgress={(ratio) => {
-              const epoch = sceneEpochRef.current;
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return;
-                setSpeechProgress(ratio);
-              });
-            }}
-            onThinking={(state) => {
-              const epoch = sceneEpochRef.current;
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return;
-                setThinkingState(state);
-              });
-            }}
-            onCueUser={(_fromAgentId, _prompt) => {
-              setIsCueUser(true);
-            }}
-            onLiveSessionError={handleLiveSessionError}
-            onSoftCloseSession={() => {
-              setThinkingState(null);
-              setSpeechProgress(null);
-              setIsCueUser(false);
-              setActiveBubbleId(null);
-            }}
-            onSoftClosingChange={(softClosing, deadline) => {
-              setChatIsSoftClosing(softClosing);
-              setSoftCloseDeadline(deadline);
-            }}
-            onStopSession={handleSessionStop}
-            onSegmentSealed={discussionTTS.handleSegmentSealed}
-            shouldHoldAfterReveal={discussionTTS.shouldHold}
-          />
-        </div>
+        {!slidePresentation && (
+          <div className="flex shrink-0">
+            <ChatArea
+              ref={chatAreaRef}
+              width={chatAreaWidth}
+              onWidthChange={setChatAreaWidth}
+              collapsed={chatAreaCollapsed}
+              onCollapseChange={setChatAreaCollapsed}
+              activeBubbleId={activeBubbleId}
+              onActiveBubble={(id) => setActiveBubbleId(id)}
+              currentSceneId={currentSceneId}
+              currentActionIndex={currentPlaybackActionIndex}
+              canJumpToAction={canJumpToAction}
+              onJumpToAction={(sceneId, actionIndex) => {
+                void handleJumpToAction(sceneId, actionIndex);
+              }}
+              onLiveSpeech={(text, agentId) => {
+                // Capture epoch at call time — discard if scene has changed since
+                const epoch = sceneEpochRef.current;
+                // Use queueMicrotask to let any pending scene-switch reset settle first
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return; // stale — scene changed
+                  setLiveSpeech(text);
+                  if (agentId !== undefined) {
+                    setSpeakingAgentId(agentId);
+                  }
+                  if (text !== null || agentId) {
+                    setChatIsStreaming(true);
+                    setChatSessionType(chatAreaRef.current?.getActiveSessionType?.() ?? null);
+                    setIsTopicPending(false);
+                  } else if (text === null && agentId === null) {
+                    setChatIsStreaming(false);
+                    // Don't clear chatSessionType here — it's needed by the stop
+                    // button when director cues user (cue_user → done → liveSpeech null).
+                    // It gets properly cleared in doSessionCleanup and scene change.
+                  }
+                });
+              }}
+              onSpeechProgress={(ratio) => {
+                const epoch = sceneEpochRef.current;
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return;
+                  setSpeechProgress(ratio);
+                });
+              }}
+              onThinking={(state) => {
+                const epoch = sceneEpochRef.current;
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return;
+                  setThinkingState(state);
+                });
+              }}
+              onCueUser={(_fromAgentId, _prompt) => {
+                setIsCueUser(true);
+              }}
+              onLiveSessionError={handleLiveSessionError}
+              onSoftCloseSession={() => {
+                setThinkingState(null);
+                setSpeechProgress(null);
+                setIsCueUser(false);
+                setActiveBubbleId(null);
+              }}
+              onSoftClosingChange={(softClosing, deadline) => {
+                setChatIsSoftClosing(softClosing);
+                setSoftCloseDeadline(deadline);
+              }}
+              onStopSession={handleSessionStop}
+              onSegmentSealed={discussionTTS.handleSegmentSealed}
+              shouldHoldAfterReveal={discussionTTS.shouldHold}
+            />
+          </div>
+        )}
 
         {/* Scene switch confirmation dialog */}
         <AlertDialog
