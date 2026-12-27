@@ -574,6 +574,33 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
             record.courseId,
           ),
         });
+      } else if (action === 'workspace-team') {
+        if (
+          !desk.orgId ||
+          desk.role !== 'org_admin' ||
+          typeof record.courseId !== 'string' ||
+          typeof record.userId !== 'string'
+        )
+          throw new SchoolError('forbidden');
+        const added = await db.query(
+          `INSERT INTO saas_course_team(course_id,user_id,role)
+           SELECT c.id, m.user_id, 'teacher' FROM saas_courses c
+           JOIN saas_memberships m ON m.org_id=c.org_id AND m.user_id=$2 AND m.role='teacher'
+           JOIN saas_memberships a ON a.org_id=c.org_id AND a.user_id=$3 AND a.role='org_admin'
+           WHERE c.id=$1 AND c.org_id=$4
+           ON CONFLICT DO NOTHING RETURNING role`,
+          [record.courseId, record.userId, desk.userId, desk.orgId],
+        );
+        if (!added.rows.length) {
+          const existing = await db.query(
+            `SELECT 1 FROM saas_course_team t JOIN saas_courses c ON c.id=t.course_id
+             JOIN saas_memberships m ON m.org_id=c.org_id AND m.user_id=t.user_id AND m.role='teacher'
+             WHERE t.course_id=$1 AND t.user_id=$2 AND c.org_id=$3`,
+            [record.courseId, record.userId, desk.orgId],
+          );
+          if (!existing.rows.length) throw new SchoolError('forbidden');
+        }
+        return apiSuccess({ added: !!added.rows.length });
       } else if (action === 'course-team') {
         if (!desk.orgId || typeof record.courseId !== 'string') {
           return apiError('INVALID_REQUEST', 400, '缺少课程');

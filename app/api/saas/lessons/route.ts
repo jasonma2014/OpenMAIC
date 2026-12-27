@@ -1,9 +1,11 @@
 import type { NextRequest } from 'next/server';
+import { loadWorkspaceSummary } from '@/lib/saas/workspace-tasks';
 import { z } from 'zod';
 import { saasPrincipalFromHeaders } from '@/lib/saas/principal';
 import { openSaasDb } from '@/lib/saas/db';
 import {
   listSchoolLessons,
+  updateActivity,
   reuseSchoolLesson,
   classifySchoolLesson,
 } from '@/lib/saas/lesson-library';
@@ -14,7 +16,23 @@ import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-sc
 export const runtime = 'nodejs';
 const id = z.string().min(1).max(128);
 const schema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('reuse'), stageId: id, classGroupId: id }),
+  z.object({ action: z.literal('star'), stageId: id, value: z.boolean() }),
+  z.object({ action: z.literal('check'), stageId: id, version: id }),
+  z.object({
+    action: z.literal('visit'),
+    stageId: id,
+    orgId: id,
+    userId: id,
+    mode: z.enum(['edit', 'preview']),
+    sceneId: id,
+    edited: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal('reuse'),
+    stageId: id,
+    classGroupId: id,
+    requestId: z.string().uuid().optional(),
+  }),
   z.object({
     action: z.literal('classify'),
     stageId: id,
@@ -28,7 +46,23 @@ export async function GET(req: NextRequest) {
     const actor = await saasPrincipalFromHeaders(req.headers);
     if (!actor) return apiError('UNAUTHENTICATED', 401, '请先登录');
     if (actor.role === 'student') return apiError('INVALID_REQUEST', 403, '没有权限查看课程库');
+    const stageId = req.nextUrl.searchParams.get('stageId');
+    if (stageId) {
+      const [lesson] = await listSchoolLessons(await openSaasDb(), actor, { stageId });
+      if (!lesson) return apiError('INVALID_REQUEST', 404, '未找到课程');
+      return apiSuccess({ lesson, orgId: actor.orgId, userId: actor.userId });
+    }
+    if (req.nextUrl.searchParams.get('view') === 'workspace') {
+      return apiSuccess({
+        ...(await loadWorkspaceSummary(await openSaasDb(), actor)),
+        orgId: actor.orgId,
+        userId: actor.userId,
+      });
+    }
     const lessons = await listSchoolLessons(await openSaasDb(), actor, {
+      q: req.nextUrl.searchParams.get('q') ?? '',
+      scope: req.nextUrl.searchParams.get('scope') ?? '',
+      status: req.nextUrl.searchParams.get('status') ?? '',
       grade: req.nextUrl.searchParams.get('grade') ?? '',
       subject: req.nextUrl.searchParams.get('subject') ?? '',
     });
@@ -51,12 +85,22 @@ export async function POST(req: NextRequest) {
       await classifySchoolLesson(db, actor, input.stageId, input);
       return apiSuccess({ saved: true });
     }
+    if (input.action !== 'reuse') {
+      if (
+        input.action === 'visit' &&
+        (input.userId !== actor.userId || input.orgId !== actor.orgId)
+      )
+        return apiError('INVALID_REQUEST', 403, '当前账号已切换');
+      await updateActivity(db, actor, input);
+      return apiSuccess({ saved: true });
+    }
     const lesson = await reuseSchoolLesson(
       db,
       actor,
       input.stageId,
       input.classGroupId,
       await getOwnerScopedDocumentStore(actor.orgId),
+      input.requestId,
     );
     return apiSuccess(lesson, 201);
   } catch (error) {

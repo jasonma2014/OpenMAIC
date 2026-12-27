@@ -79,6 +79,7 @@ next-env.d.ts
 !/docs/nau-nscdl2026-053-response-check.md
 !/docs/university-platform-deeptutor-adoption.md
 !/docs/university-inline-quiz-prd.md
+!/docs/university-teacher-workspace-prd.md
 !/docs/evidence/
 !/docs/evidence/*.png
 # Eval results

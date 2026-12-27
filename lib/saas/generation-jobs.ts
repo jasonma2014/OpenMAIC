@@ -1,10 +1,10 @@
+import { lessonScope, visibleLesson } from './lesson-scope';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Queryable } from '@openmaic/storage/document/pg';
 import { encodeJson } from '@openmaic/storage/pg-json';
 
 import { SaasInputError, type SaasDb } from './accounts';
-import { manageableClass } from './lessons';
 import { SchoolError } from './school';
 import { assertLessonBrief, composeLessonRequirement, LessonCraftError } from './lesson-craft';
 import { rememberLessonBrief } from './lesson-brief';
@@ -106,11 +106,11 @@ function terminalFailureMessage(attempts: number): string {
 
 async function authorize(db: SaasDb, actor: Actor, stageId: string) {
   const lesson = await db.query<{ class_group_id: string }>(
-    'SELECT class_group_id FROM saas_lessons WHERE stage_id = $1 AND org_id = $2',
-    [stageId, actor.orgId],
+    `SELECT l.class_group_id FROM saas_lessons l ${lessonScope}
+      WHERE ${visibleLesson} AND l.stage_id=$3 AND (mem.role='org_admin' OR g.admin_user_id=$2)`,
+    [actor.orgId, actor.userId, stageId],
   );
   if (!lesson.rows[0]) throw new SchoolError('forbidden');
-  await manageableClass(db, actor.userId, actor.orgId, lesson.rows[0].class_group_id);
 }
 
 export async function startSchoolGeneration(
@@ -338,7 +338,7 @@ export async function failSchoolGenerationJob(
     `UPDATE saas_generation_jobs
         SET status = $3,
             error = $4,
-            progress = progress || $5::jsonb,
+            progress = progress || jsonb_build_object('failedStep',progress->>'step') || $5::jsonb,
             lease_token = NULL,
             lease_expires_at = NULL,
             finished_at = CASE WHEN $3 = 'failed' THEN now() ELSE NULL END,

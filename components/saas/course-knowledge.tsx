@@ -1,8 +1,10 @@
 'use client';
 
+import { useSchoolWorkspace } from './workspace-context';
 import { useCallback, useEffect, useState } from 'react';
 
 interface Course {
+  role: string;
   id: string;
   title: string;
 }
@@ -54,6 +56,10 @@ async function post(data: Record<string, unknown>) {
  * never be mistaken for a reviewed one.
  */
 export function CourseKnowledge() {
+  const { desk } = useSchoolWorkspace();
+  const [teacher, setTeacher] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const admin = desk?.role === 'org_admin';
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [courseId, setCourseId] = useState('');
   const [points, setPoints] = useState<Point[]>([]);
@@ -82,7 +88,14 @@ export function CourseKnowledge() {
     void (async () => {
       try {
         const body = await post({ action: 'course-list' });
-        if (active) setCourses((body.courses as Course[]) ?? []);
+        if (active) {
+          const available = (body.courses as Course[]) ?? [];
+          setCourses(available);
+          const selected = new URLSearchParams(window.location.search).get('course');
+          if (available.some((c) => c.id === selected)) setCourseId(selected!);
+          else if (selected) setError('指定课程不存在或你已失去访问权限，请重新选择课程。');
+          else if (available.length === 1) setCourseId(available[0].id);
+        }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : '读取课程失败');
       }
@@ -178,9 +191,30 @@ export function CourseKnowledge() {
 
   if (!courses.length) {
     return (
-      <p role="status" className="rounded-xl border border-dashed p-4 text-muted-foreground">
-        暂无可编辑的课程。请联系课程负责人或学校管理员，将你加入课程教学团队。
-      </p>
+      <div role="status" className="space-y-2 rounded-xl border border-dashed p-5 text-sm">
+        <h2 className="font-medium">暂无可编辑的课程</h2>
+        {admin ? (
+          <p>本校还没有课程，请先建立课程，再添加教学团队成员。</p>
+        ) : (
+          <>
+            <p>
+              {desk?.classes.some((g) => g.adminUserId === desk.userId)
+                ? '你已负责班级，但还没有加入课程教学团队。'
+                : '当前账号尚未加入课程教学团队。'}
+            </p>
+            <p className="text-muted-foreground">
+              请联系课程负责人或学校管理员，告知课程名和你的登录账号。管理员可在「知识点图谱」选择课程，点击「添加授课教师」。加入后刷新此页即可。
+            </p>
+          </>
+        )}
+        <button
+          type="button"
+          className="text-primary hover:underline"
+          onClick={() => window.location.reload()}
+        >
+          刷新课程
+        </button>
+      </div>
     );
   }
 
@@ -196,7 +230,15 @@ export function CourseKnowledge() {
           aria-label="选择要编辑的课程"
           className="mt-1 w-full max-w-md rounded-lg border px-3 py-2"
           value={courseId}
-          onChange={(event) => setCourseId(event.target.value)}
+          onChange={(event) => {
+            setTeacher('');
+            setFeedback('');
+            setCourseId(event.target.value);
+            const url = new URL(window.location.href);
+            if (event.target.value) url.searchParams.set('course', event.target.value);
+            else url.searchParams.delete('course');
+            window.history.replaceState(window.history.state, '', url);
+          }}
         >
           <option value="">请选择课程</option>
           {courses.map((course) => (
@@ -207,6 +249,82 @@ export function CourseKnowledge() {
         </select>
       </label>
 
+      {admin && courseId ? (
+        <details className="rounded-lg border p-3 text-sm" key={courseId}>
+          <summary className="cursor-pointer font-medium">添加授课教师</summary>
+          {desk.members.some((m) => m.role === 'teacher') ? (
+            <form
+              className="mt-3 flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const course = courses.find((c) => c.id === courseId);
+                const member = desk.members.find((m) => m.userId === teacher);
+                if (
+                  !member ||
+                  !course ||
+                  !window.confirm(
+                    '将 ' +
+                      member.name +
+                      ' 加入《' +
+                      course.title +
+                      '》的教学团队？该教师将可编辑课程和图谱。',
+                  )
+                )
+                  return;
+                setFeedback('');
+                void run(async () => {
+                  const result = await post({
+                    action: 'workspace-team',
+                    courseId,
+                    userId: teacher,
+                  });
+                  setFeedback(
+                    result.added
+                      ? '已加入课程教学团队，请老师刷新图谱页面。'
+                      : '该成员已在教学团队中，原角色已保留。',
+                  );
+                });
+              }}
+            >
+              <select
+                required
+                aria-label="本校教师"
+                className="min-w-0 max-w-full rounded-lg border bg-background p-2"
+                value={teacher}
+                onChange={(e) => {
+                  setTeacher(e.target.value);
+                  setFeedback('');
+                }}
+              >
+                <option value="">请选择本校教师</option>
+                {desk.members
+                  .filter((m) => m.role === 'teacher')
+                  .map((m) => (
+                    <option value={m.userId} key={m.userId}>
+                      {m.name} · {m.email}
+                    </option>
+                  ))}
+              </select>
+              <button
+                className="rounded-lg bg-primary px-3 py-2 text-primary-foreground"
+                disabled={!teacher || busy}
+              >
+                加入教学团队
+              </button>
+            </form>
+          ) : (
+            <p className="mt-2">暂无可添加的教师，请先在成员管理中确认教师入校。</p>
+          )}
+          {feedback ? (
+            <p role="status" className="mt-2">
+              {feedback}
+            </p>
+          ) : null}
+        </details>
+      ) : null}
+      {courses.find((c) => c.id === courseId)?.role === 'assistant' ? (
+        <p role="status">你是这门课的助教，可以查看图谱。编辑权限请联系课程负责人。</p>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

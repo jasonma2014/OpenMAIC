@@ -1,3 +1,5 @@
+import { markupBps } from '@/lib/saas/billing';
+import { quoteLessonRetail } from '@/lib/saas/quote';
 import { after, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { saasPrincipalFromHeaders } from '@/lib/saas/principal';
@@ -71,6 +73,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (raw?.retry === true) {
       if (!existing) return apiError('INVALID_REQUEST', 404, '这节课还没有开始生成');
       if (existing.status === 'failed') {
+        const budget = quoteLessonRetail(
+          new Date(),
+          markupBps(process.env.OPENMAIC_SAAS_MARKUP_BPS),
+        );
+        if (actor.balanceMilliYuan < budget)
+          return apiError('INVALID_REQUEST', 402, '余额不足，未发起重试');
         after(() => generateSchoolLesson(id, actor.orgId, req.nextUrl.origin, existing.attempts));
         return apiSuccess({ job: existing, retrying: true }, 202);
       }

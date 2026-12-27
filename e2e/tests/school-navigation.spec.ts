@@ -135,7 +135,7 @@ test('teachers can open the graph for a course on their teaching team', async ({
     route.fulfill({ json: route.request().method() === 'GET' ? teacher : { courses: [] } }),
   );
   await page.reload();
-  await expect(page.getByText(/暂无可编辑的课程/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无可编辑的课程' })).toBeVisible();
   await expect(page.getByLabel('选择要编辑的课程')).toHaveCount(0);
 });
 

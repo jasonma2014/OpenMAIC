@@ -1,3 +1,4 @@
+import { lessonScope, visibleLesson } from './lesson-scope';
 import { randomUUID } from 'node:crypto';
 import { SaasInputError, type SaasDb, type SaasPrincipal } from './accounts';
 import { SchoolError, type ClassGroup } from './school';
@@ -142,7 +143,23 @@ export async function lessonDocumentAccess(
 ): Promise<DocumentAccess> {
   if (meta && meta.ownerId !== actor.orgId) return 'forbid';
   if (action.kind === 'read') {
-    if (actor.role !== 'student') return 'allow';
+    // An unplaced document has metadata but no course. Keep admin diagnostics
+    // available, and recheck the membership even for previously issued links.
+    if (actor.role === 'org_admin') {
+      const admin = await db.query(
+        "SELECT 1 FROM saas_memberships WHERE org_id=$1 AND user_id=$2 AND role='org_admin'",
+        [actor.orgId, actor.userId],
+      );
+      return admin.rows.length ? 'allow' : 'forbid';
+    }
+    if (actor.role !== 'student') {
+      const visible = await db.query(
+        `SELECT 1 FROM saas_lessons l ${lessonScope}
+        WHERE ${visibleLesson} AND l.stage_id=$3`,
+        [actor.orgId, actor.userId, action.stageId],
+      );
+      return visible.rows.length ? 'allow' : 'forbid';
+    }
     if (!meta?.isPublic) return 'forbid';
     // U03: a course with active enrollments is managed; a student must be
     // enrolled in one of its offerings. Legacy courses with no enrollments

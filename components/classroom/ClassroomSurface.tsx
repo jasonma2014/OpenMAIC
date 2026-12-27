@@ -27,6 +27,7 @@
  */
 
 import { Stage } from '@/components/stage';
+import { useLessonVisit } from '@/components/saas/use-lesson-visit';
 import { SchoolAttendance } from '@/components/saas/school-attendance';
 import { ThemeProvider } from '@/lib/hooks/use-theme';
 import { useStageStore } from '@/lib/store';
@@ -114,7 +115,7 @@ export function ClassroomSurface({
     },
   });
 
-  const { mayGenerate, refreshOwnership } = useClassroomSession({
+  const { mayGenerate: allowedToGenerate, refreshOwnership } = useClassroomSession({
     classroomId,
     variant,
     stopGeneration: stop,
@@ -315,6 +316,23 @@ export function ClassroomSurface({
       if (retryTimer) clearTimeout(retryTimer);
     };
   }, [classroomId, loadClassroom, refreshOwnership, variant]);
+
+  const schoolTeacher =
+    saasEnabled &&
+    session.status === 'signed-in' &&
+    (session.account.role === 'org_admin' || session.account.role === 'teacher');
+  const mayGenerate = allowedToGenerate && !(saasEnabled && variant === 'page');
+  useLessonVisit(
+    classroomId,
+    variant === 'page' &&
+      schoolTeacher &&
+      !loading &&
+      !error &&
+      !notFound &&
+      loadedClassroomId === classroomId,
+    session.status === 'signed-in' ? session.account.userId : undefined,
+    session.status === 'signed-in' ? session.account.orgId : null,
+  );
 
   // Narration written before this application stored media server-side is a
   // derived key that only this browser can resolve. Both classroom surfaces

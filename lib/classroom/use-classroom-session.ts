@@ -62,7 +62,10 @@ export function useClassroomSession({
           if (variant === 'page') {
             if (result.outcome === 'found') {
               noteStageOwnership(classroomId, true, { isOwner: result.meta.isOwner });
-              useStageStore.getState().setViewerAccess({ isOwner: result.meta.isOwner });
+              const preview = new URLSearchParams(window.location.search).get('mode') === 'preview';
+              useStageStore
+                .getState()
+                .setViewerAccess({ isOwner: result.meta.isOwner && !preview });
             } else if (result.outcome === 'unavailable') {
               noteStageOwnership(classroomId, false, null);
             } else {

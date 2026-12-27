@@ -251,6 +251,22 @@ export function Stage({
   // Non-owners and transport-fenced owners get no Pro toggle at all: without a
   // handler the Header/CommandBar omit the whole switch. Editable owners keep
   // it while a scene is still generating (rendered disabled), matching upstream.
+  const resumeAttempt = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !classroomId ||
+      hosted ||
+      stage?.id !== classroomId ||
+      resumeAttempt.current === classroomId ||
+      !isEditable ||
+      !editorEnabled
+    )
+      return;
+    if (new URLSearchParams(window.location.search).get('mode') !== 'edit') return;
+    resumeAttempt.current = classroomId;
+    if (mode !== 'edit') void handleToggleEditMode();
+  }, [classroomId, hosted, stage?.id, isEditable, editorEnabled, mode, handleToggleEditMode]);
+
   const toggleHandler = editorEnabled && canEditOwnedStage ? handleToggleEditMode : undefined;
   const setPanelOpen = useWorkbenchStore((s) => s.setPanelOpen);
 

@@ -14,6 +14,7 @@ import {
   type GenerationJobStatus,
 } from '@/lib/saas/workspace-status';
 import { useSchoolWorkspace } from './workspace-context';
+import { WorkspaceTasks } from './workspace-lessons';
 import { SchoolLibrary } from './school-library';
 import { CourseVersions } from './course-versions';
 import { RosterImport } from './roster-import';
@@ -34,7 +35,10 @@ const VIEW_COPY: Partial<Record<WorkspaceView, { title: string; description: str
   },
   settings: { title: '学校设置', description: '管理学校身份，创建或申请加入其他学校。' },
   progress: { title: '备课进度', description: '查看排队、生成中和未完成的课程任务。' },
-  library: { title: '校内课程库', description: '按年级和科目查找课程，预览、分类或复制到班级。' },
+  library: {
+    title: '校内课程库',
+    description: '按课名、章节或班级找课，收藏常用课件或复制到其他班级。',
+  },
 };
 
 export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
@@ -121,7 +125,9 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
   );
   const defaultAdminUserId = desk.members.find((member) => member.role !== 'student')?.userId ?? '';
   const selectedAdminUserId = adminUserId || defaultAdminUserId;
-  const generations = desk.generations as Array<{
+  const generations = desk.generations.filter(
+    (job) => !desk.tasks?.some((task) => task.stageId === job.stageId),
+  ) as Array<{
     stageId: string;
     title: string;
     status: GenerationJobStatus;
@@ -138,6 +144,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
 
       {view === 'progress' ? (
         <section aria-label="备课进度" className="space-y-3">
+          <WorkspaceTasks />
           {generations.length ? (
             <ul className="divide-y overflow-hidden rounded-xl border bg-background">
               {generations.map((job) => {
@@ -147,6 +154,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                     <Link
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 hover:bg-muted/50 focus-visible:bg-muted/50 sm:px-4"
                       href={generationRecordHref(job.stageId, job.status)}
+                      prefetch={false}
                       title={job.title}
                     >
                       <span className="min-w-0 flex-1 break-words font-medium">{job.title}</span>
@@ -160,7 +168,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                 );
               })}
             </ul>
-          ) : (
+          ) : desk.tasks?.length ? null : (
             <p className="rounded-xl border border-dashed px-4 py-6 text-muted-foreground">
               {t('teacherWorkspace.progressEmpty')}
             </p>
@@ -170,7 +178,10 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
 
       {view === 'library' ? (
         <>
-          <SchoolLibrary classes={manageableClasses} />
+          <SchoolLibrary
+            key={JSON.stringify([desk.orgId, desk.userId])}
+            classes={manageableClasses}
+          />
           <CourseVersions />
         </>
       ) : null}
@@ -219,7 +230,9 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
         </p>
       ) : null}
 
-      {view === 'knowledge' && desk.orgId ? <CourseKnowledge key={desk.orgId} /> : null}
+      {view === 'knowledge' && desk.orgId ? (
+        <CourseKnowledge key={JSON.stringify([desk.orgId, desk.userId])} />
+      ) : null}
 
       {isAdmin ? (
         <div className="space-y-4">

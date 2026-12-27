@@ -28,7 +28,6 @@ import { useI18n } from '@/lib/hooks/use-i18n';
 import { useTheme } from '@/lib/hooks/use-theme';
 import { supportedLocales } from '@/lib/i18n';
 import { signOutSaas, useSaasSession } from '@/lib/saas/use-saas-session';
-import type { GenerationJobStatus } from '@/lib/saas/workspace-status';
 import { cn } from '@/lib/utils';
 import type { WorkspaceView } from '@/lib/saas/workspace-view';
 import { resolvePreparationAccess } from '@/lib/saas/workspace-access';
@@ -45,12 +44,6 @@ const VIEW_TITLE_KEYS: Record<WorkspaceView, string> = {
   wallet: 'teacherWorkspace.wallet',
   settings: 'teacherWorkspace.settings',
 };
-
-function recentStatusKey(status: GenerationJobStatus): string | null {
-  if (status === 'failed') return 'teacherWorkspace.taskFailed';
-  if (status === 'queued' || status === 'running') return 'teacherWorkspace.taskGeneratingShort';
-  return null;
-}
 
 export function WorkspaceShell({ view, children }: { view: WorkspaceView; children: ReactNode }) {
   const { t } = useI18n();
@@ -209,7 +202,7 @@ function SidebarContent({
   const progressCount =
     desk?.generations.filter((job) => job.status === 'queued' || job.status === 'running').length ??
     0;
-  const recent = desk?.generations.slice(0, 5) ?? [];
+
   const pendingCount = desk?.requests.length ?? 0;
   const canSeeTeaching = !!desk?.orgId && !!desk.role && desk.role !== 'student';
   const isAdmin = desk?.role === 'org_admin';
@@ -302,6 +295,11 @@ function SidebarContent({
             >
               <Clock3 className="size-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{t('teacherWorkspace.progress')}</span>
+              {desk?.tasks?.length ? (
+                <span className="shrink-0 text-[11px] tabular-nums" title="待处理">
+                  {desk.tasks.length} 待办
+                </span>
+              ) : null}
               {progressCount > 0 ? (
                 <span className="rounded-full bg-background/20 px-1.5 text-[11px] tabular-nums">
                   {progressCount}
@@ -318,45 +316,6 @@ function SidebarContent({
               <span>{t('teacherWorkspace.library')}</span>
             </NavLink>
           </div>
-
-          {recent.length > 0 ? (
-            <div className="space-y-1 border-t border-border/60 pt-3">
-              <p className="px-3 pb-1 text-[11px] font-medium text-muted-foreground/80">
-                {t('teacherWorkspace.recent')}
-              </p>
-              {recent.map((job) => {
-                const statusKey = recentStatusKey(job.status as GenerationJobStatus);
-                const href =
-                  job.status === 'succeeded'
-                    ? `/classroom/${encodeURIComponent(job.stageId)}`
-                    : `/generation/${encodeURIComponent(job.stageId)}`;
-                return (
-                  <Link
-                    key={job.stageId}
-                    href={href}
-                    onClick={closeAfterNavigate}
-                    title={job.title}
-                    aria-label={job.title}
-                    className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <span className="min-w-0 flex-1 truncate">{job.title}</span>
-                    {statusKey ? (
-                      <span
-                        className={cn(
-                          'shrink-0 text-[11px]',
-                          job.status === 'failed'
-                            ? 'text-destructive'
-                            : 'text-indigo-700 dark:text-indigo-300',
-                        )}
-                      >
-                        {t(statusKey)}
-                      </span>
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </div>
-          ) : null}
 
           {canSeeTeaching ? (
             <div className="space-y-1 border-t border-border/60 pt-3">

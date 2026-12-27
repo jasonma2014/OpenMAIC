@@ -280,6 +280,7 @@ it('allows a teacher to edit only their class while keeping other schools privat
       joinCode: admin.joinCode,
     })
   ).json();
+  const teacherToken = state.token;
   state.token = adminToken;
   const pending = await (await currentSession()).json();
   await schoolActionFromBody({
@@ -287,6 +288,17 @@ it('allows a teacher to edit only their class while keeping other schools privat
     requestId: pending.requests[0].id,
     decision: 'approve',
   });
+  const created = await (
+    await schoolActionFromBody({ action: 'course-create', title: '团队课程', grade: '五年级' })
+  ).json();
+  const grant = { action: 'workspace-team', courseId: created.course.id, userId: teacher.userId };
+
+  expect(await (await schoolActionFromBody(grant)).json()).toMatchObject({ added: true });
+  expect(await (await schoolActionFromBody(grant)).json()).toMatchObject({ added: false });
+  expect((await schoolActionFromBody({ ...grant, userId: admin.userId })).status).toBe(400);
+  state.token = teacherToken;
+  expect((await schoolActionFromBody(grant)).status).toBe(400);
+  state.token = adminToken;
   const actor = { ...admin, userId: teacher.userId, role: 'teacher' as const };
   const meta = { ownerId: admin.orgId, isPublic: false };
   expect(

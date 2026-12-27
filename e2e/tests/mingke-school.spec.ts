@@ -595,9 +595,11 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       .getByRole('link', { name: '校内课程库' })
       .click();
     await expect(page).toHaveURL('/school/library');
+    await page.getByRole('button', { name: '筛选', exact: true }).click();
     await page.getByLabel('筛选年级').fill('三年级');
     await page.getByLabel('筛选科目').fill('数学');
     await page.getByRole('button', { name: '复制到所选班级' }).click();
+    await page.getByRole('button', { name: '确认复制' }).click();
     await page.waitForURL(/\/classroom\//);
     const copyId = page.url().split('/').at(-1)!;
     expect(copyId).not.toBe(lesson.stageId);
@@ -605,6 +607,24 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     expect((await (await page.request.get(`/api/stage-meta/${copyId}`)).json()).isPublic).toBe(
       false,
     );
+    // U21: an actual classroom visit, not a router prefetch, moves the user's recent list.
+    await expect
+      .poll(
+        async () => {
+          const summary = await page.request.get('/api/saas/lessons?view=workspace');
+          return (await summary.json()).recent?.[0]?.stageId;
+        },
+        { timeout: 20000 },
+      )
+      .toBe(copyId);
+    await page.goto('/');
+    await expect(
+      page
+        .getByRole('region', { name: '继续备课' })
+        .getByRole('link', { name: '分数入门', exact: true })
+        .first(),
+    ).toBeVisible();
+    await page.screenshot({ path: 'docs/evidence/u21-continue.png', fullPage: true });
     const secondSchool = await (
       await page.request.post('/api/saas/school', {
         data: { action: 'create', orgName: '知序验收第二校' },

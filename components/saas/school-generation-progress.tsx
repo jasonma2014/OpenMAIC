@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { formatBalanceYuan } from '@/lib/saas/session-state';
 import { Button } from '@/components/ui/button';
 import type { GenerationSessionState } from '@/app/generation-preview/types';
 import type { SchoolGenerationJob } from '@/lib/saas/generation-jobs';
@@ -42,6 +43,12 @@ export function SchoolGenerationProgress({
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [retryBaseAttempts, setRetryBaseAttempts] = useState(0);
+  const [estimate, setEstimate] = useState<{
+    price: number;
+    balance: number;
+    sufficient: boolean;
+  } | null>(null);
+  const [checking, setChecking] = useState(false);
   const [retryError, setRetryError] = useState('');
 
   useEffect(() => {
@@ -62,6 +69,7 @@ export function SchoolGenerationProgress({
         }
         const next = body.job as SchoolGenerationJob;
         setJob(next);
+        if (next.status !== 'failed') setEstimate(null);
         setError('');
         if (next.status === 'succeeded') {
           await refreshSaasSession();
@@ -88,6 +96,7 @@ export function SchoolGenerationProgress({
     if (!job || job.status !== 'failed' || retrying) return;
     setRetryError('');
     setRetrying(true);
+    setEstimate(null);
     setRetryBaseAttempts(job.attempts);
     try {
       const response = await fetch(`/api/saas/lessons/${encodeURIComponent(stageId)}/generation`, {
@@ -158,7 +167,56 @@ export function SchoolGenerationProgress({
         </p>
       ) : null}
       {job?.status === 'failed' ? (
-        <Button onClick={() => void retry()} disabled={retrying}>
+        <p className="text-sm text-muted-foreground">
+          已保留 {job.scenesGenerated || 0} 页的生成进度。
+          {job.scenesGenerated ? '重试会优先使用已保存的内容。' : '尚未保存完整课件。'}{' '}
+          需要联系管理员时请提供任务号：{stageId}
+        </p>
+      ) : null}
+      {job?.status === 'failed' && estimate ? (
+        <section className="space-y-3 rounded-xl border p-4" aria-label="确认重试费用">
+          <p>
+            按整课估算约 ¥{formatBalanceYuan(estimate.price)}，余额 ¥
+            {formatBalanceYuan(estimate.balance)}。从已保存的步骤继续，新增费用按实际调用结算。
+          </p>
+          {!estimate.sufficient ? <p role="alert">余额不足，请联系学校管理员。</p> : null}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setEstimate(null)}>
+              取消
+            </Button>
+            <Button disabled={!estimate.sufficient || retrying} onClick={() => void retry()}>
+              确认重试
+            </Button>
+          </div>
+        </section>
+      ) : job?.status === 'failed' ? (
+        <Button
+          onClick={async () => {
+            setChecking(true);
+            setRetryError('');
+            try {
+              const res = await fetch('/api/saas/quote', { cache: 'no-store' });
+              const quote = await res.json();
+              if (
+                !res.ok ||
+                typeof quote.balanceMilliYuan !== 'number' ||
+                typeof quote.retailMilliYuan !== 'number' ||
+                typeof quote.sufficient !== 'boolean'
+              )
+                throw new Error();
+              setEstimate({
+                price: quote.retailMilliYuan,
+                balance: quote.balanceMilliYuan,
+                sufficient: quote.sufficient,
+              });
+            } catch {
+              setRetryError('未能获取重试估价，请稍后再试。');
+            } finally {
+              setChecking(false);
+            }
+          }}
+          disabled={checking || retrying}
+        >
           {retrying ? '正在提交重试…' : '重试生成'}
         </Button>
       ) : null}

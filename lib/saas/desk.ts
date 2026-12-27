@@ -1,3 +1,4 @@
+import { lessonScope, visibleLesson } from './lesson-scope';
 import { hashSessionToken, newSessionToken, type SaasDb } from '@/lib/saas/accounts';
 import { SAAS_SESSION_MAX_AGE_SECONDS } from '@/lib/saas/cookie';
 import type { SaasRole } from '@/lib/saas/roles';
@@ -39,6 +40,8 @@ export interface DeskAccount {
     role: PersonKind;
     createdAt: number;
   }>;
+  recent?: import('./lesson-library').SchoolLibraryLesson[];
+  tasks?: import('./workspace-tasks').LessonTask[];
   generations: Array<{ stageId: string; title: string; status: string }>;
 }
 
@@ -124,7 +127,11 @@ export async function loadDesk(db: SaasDb, token: string): Promise<DeskAccount |
     [session.user_id],
   );
 
-  const savedBrief = await latestLessonBrief(db, current?.orgId ?? orgRows.rows[0]?.orgId ?? '');
+  const savedBrief = await latestLessonBrief(
+    db,
+    current?.orgId ?? orgRows.rows[0]?.orgId ?? '',
+    session.user_id,
+  );
   const desk: DeskAccount = {
     userId: session.user_id,
     name: session.display_name,
@@ -165,12 +172,11 @@ export async function loadDesk(db: SaasDb, token: string): Promise<DeskAccount |
   }
 
   const jobs = await db.query<{ stageId: string; title: string; status: string }>(
-    `SELECT l.stage_id AS "stageId", l.title, j.status FROM saas_lessons l
+    `SELECT l.stage_id AS "stageId", l.title, j.status FROM saas_lessons l ${lessonScope}
      JOIN saas_generation_jobs j ON j.stage_id = l.stage_id
-     JOIN saas_class_groups g ON g.id = l.class_group_id
-     WHERE l.org_id = $1 AND ($3 = 'org_admin' OR g.admin_user_id = $2)
+     WHERE ${visibleLesson} AND j.org_id=l.org_id AND (mem.role='org_admin' OR g.admin_user_id=$2 OR j.status='succeeded')
      ORDER BY j.updated_at DESC LIMIT 50`,
-    [current.orgId, session.user_id, current.role],
+    [current.orgId, session.user_id],
   );
   desk.generations = jobs.rows;
 

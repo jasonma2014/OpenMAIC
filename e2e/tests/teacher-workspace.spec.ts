@@ -45,6 +45,10 @@ const admin = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));
+  await page.route('**/api/saas/lessons?view=workspace', (route) =>
+    route.fulfill({ json: { orgId: admin.orgId, userId: admin.userId, tasks: [], recent: [] } }),
+  );
+  await page.route('**/api/saas/lessons', (route) => route.fulfill({ json: { lessons: [] } }));
   await page.route('**/api/saas/session', (route) => route.fulfill({ json: admin }));
   await page.route('**/api/saas/school', (route) => route.fulfill({ json: admin }));
   await page.route('**/api/saas/quote', (route) =>
@@ -58,7 +62,10 @@ test('teacher home focuses on preparation and keeps progress and library in the 
   page,
 }) => {
   const requested: string[] = [];
-  page.on('request', (request) => requested.push(new URL(request.url()).pathname));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.searchParams.get('view') !== 'workspace') requested.push(url.pathname);
+  });
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: '学校功能' });
   await expect(nav).toBeVisible();
@@ -67,11 +74,8 @@ test('teacher home focuses on preparation and keeps progress and library in the 
   await expect(nav.getByRole('link', { name: /成员管理/ })).toContainText('1');
   await expect(nav.getByRole('link', { name: '校内课程库' })).toBeVisible();
   await expect(page.getByText('第六节课不应出现在最近五位')).toHaveCount(0);
-  await expect(page.getByText('生成中').first()).toBeVisible();
-  await expect(page.getByText('失败').first()).toBeVisible();
-  const longTitle =
-    '超长课程标题：以材料表面与界面为例，从表面能、润湿行为到硬质镀膜剥落案例的完整课堂设计';
-  await expect(nav.getByRole('link', { name: longTitle })).toHaveAttribute('title', longTitle);
+
+  await expect(nav.getByRole('link', { name: /超长课程标题/ })).toHaveCount(0);
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.getByText('怎么生成一节课')).toHaveCount(0);
   await expect(page.locator('#lesson-topic')).toBeVisible();
@@ -126,14 +130,12 @@ test('teacher home focuses on preparation and keeps progress and library in the 
 
   await nav.getByRole('link', { name: '校内课程库' }).click();
   await expect(page).toHaveURL('/school/library', { timeout: 20_000 });
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
   await expect(page.getByLabel('筛选年级')).toBeVisible();
-  expect(requested).toContain('/api/saas/lessons');
+  await expect.poll(() => requested.includes('/api/saas/lessons')).toBe(true);
 
   await page.goto('/');
-  await expect(page.getByRole('link', { name: '晶体缺陷与扩散', exact: true })).toHaveAttribute(
-    'href',
-    '/classroom/job-done',
-  );
+  await expect(page.getByRole('link', { name: '晶体缺陷与扩散', exact: true })).toHaveCount(0);
 });
 
 test('opening a failed record only reads progress and retries after an explicit click', async ({
@@ -188,7 +190,12 @@ test('opening a failed record only reads progress and retries after an explicit 
   await page.reload();
   await expect(page.getByRole('button', { name: '重试生成' })).toBeVisible();
   expect(retryPosts).toBe(0);
+  await page.route('**/api/saas/quote', (route) =>
+    route.fulfill({ json: { retailMilliYuan: 1200, balanceMilliYuan: 20000, sufficient: true } }),
+  );
   await page.getByRole('button', { name: '重试生成' }).click();
+  await expect(page.getByText(/按整课估算/)).toBeVisible();
+  await page.getByRole('button', { name: '确认重试' }).click();
   await expect.poll(() => retryPosts).toBe(1);
   await expect(page.getByText('正在生成课件和讲解').first()).toBeVisible();
 });
@@ -229,4 +236,117 @@ test('signed-out visitors get the entry card while stale sessions cannot mount t
   await page.goto('/generation-preview');
   await expect(page.getByRole('heading', { name: '请先登录后继续备课' })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /生成旁白音频/ })).toHaveCount(0);
+});
+
+test('U21 keeps the start page small, recovers a private draft and links to real visits', async ({
+  page,
+}) => {
+  await page.route('**/api/saas/lessons?view=workspace', (route) =>
+    route.fulfill({
+      json: {
+        orgId: admin.orgId,
+        userId: admin.userId,
+        recent: [1, 2, 3].map((i) => ({
+          stageId: 'lesson-' + i,
+          title: '界面案例 ' + i,
+          canEdit: i === 1,
+          editScene: 'scene6',
+          previewScene: 'scene2',
+          lastMode: 'edit',
+          className: '材料一班',
+        })),
+        tasks: [
+          {
+            title: '配图不全',
+            stageId: 'lesson-2',
+            status: 'succeeded',
+            mediaFailed: 2,
+            ttsFailed: 0,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/');
+  const area = page.getByRole('region', { name: '继续备课' });
+  await expect(area.getByRole('article')).toHaveCount(3);
+  await expect(area.getByRole('link', { name: '继续编辑' })).toHaveAttribute(
+    'href',
+    '/classroom/lesson-1?mode=edit&scene=scene6',
+  );
+  await expect(area.getByRole('link', { name: '预览' }).first()).toHaveAttribute(
+    'href',
+    '/classroom/lesson-1?mode=preview&scene=scene2',
+  );
+  await expect(page.getByText(/待处理 1 项/)).toBeVisible();
+  await page.locator('#lesson-topic').fill('表面能和界面能');
+  await page.getByLabel('年级').fill('大三');
+  await page.getByLabel('教学目标').fill('辨别界面');
+  await page.reload();
+  await expect(page.locator('#lesson-topic')).toHaveValue('表面能和界面能');
+  await expect(page.getByLabel('教学目标')).toHaveValue('辨别界面');
+  await expect(page.getByText('继续填写')).toBeVisible();
+  await page.route('**/api/saas/session', (r) =>
+    r.fulfill({ json: { ...admin, userId: 'another-teacher' } }),
+  );
+  await page.reload();
+  await expect(page.locator('#lesson-topic')).toHaveValue('');
+  await expect(page.getByLabel('教学目标')).toHaveValue('');
+});
+
+test('U21 library uses authorized results, keeps filters and never issues a model request on copy', async ({
+  page,
+}) => {
+  const paid: string[] = [];
+  let requests = 0;
+  let result = false;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /generation|api\/chat|api\/tts/.test(r.url())) paid.push(r.url());
+  });
+  const fixture = {
+    stageId: 'metal',
+    title: '晶界能',
+    className: '材料 1 班',
+    canEdit: true,
+    courseId: 'energy',
+    chapterTitle: '第二章',
+    courseTitle: '材料科学',
+    isPublic: false,
+    updatedAt: '2026-12-24',
+    grade: '大学',
+    subject: '材料',
+  };
+  await page.route('**/api/saas/lessons**', async (route) => {
+    const req = route.request();
+    const params = new URL(req.url()).searchParams;
+    if (req.method() === 'GET') {
+      if (params.get('view')) return route.fulfill({ json: { tasks: [], recent: [] } });
+      const hit = !params.get('q') || params.get('q') === '材料';
+      return route.fulfill({ json: { lessons: hit ? [{ ...fixture, starred: result }] : [] } });
+    }
+    const data = req.postDataJSON();
+    if (data.action === 'star') {
+      result = data.value;
+      return route.fulfill({ json: { saved: true } });
+    }
+    if (data.action === 'reuse') {
+      requests++;
+      return route.fulfill({ status: 403, json: { error: '没有班级权限' } });
+    }
+    return route.fulfill({ status: 400 });
+  });
+  await page.goto('/');
+  await page.getByRole('searchbox').fill('材料');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page.getByLabel('搜索课程库')).toHaveValue('材料');
+  await expect(page.getByText(/第二章/)).toBeVisible();
+  await page.getByRole('button', { name: '收藏晶界能' }).click();
+  await expect(page.getByRole('button', { name: '取消收藏晶界能' })).toBeVisible();
+  await page.getByRole('button', { name: '复制到所选班级' }).click();
+  await expect(page.getByRole('dialog')).toContainText('本次复制不收费');
+  expect(requests).toBe(0);
+  await page.getByRole('button', { name: '确认复制' }).click();
+  await expect(page.getByRole('dialog')).toContainText('没有班级权限');
+  expect(requests).toBe(1);
+  expect(paid).toEqual([]);
 });

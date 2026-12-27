@@ -399,6 +399,34 @@ CREATE TABLE IF NOT EXISTS saas_generation_jobs (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- U21 personal workspace. Course and school authorization is rechecked on each read.
+CREATE TABLE IF NOT EXISTS saas_lesson_activity (
+  org_id text NOT NULL REFERENCES saas_orgs(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES saas_users(id) ON DELETE CASCADE,
+  stage_id text NOT NULL REFERENCES saas_lessons(stage_id) ON DELETE CASCADE,
+  opened_at timestamptz,
+  edited_at timestamptz,
+  edit_scene text,
+  preview_scene text,
+  last_mode text,
+  starred boolean NOT NULL DEFAULT false,
+  checked_at timestamptz,
+  PRIMARY KEY (org_id, user_id, stage_id)
+);
+CREATE INDEX IF NOT EXISTS saas_lesson_recent_idx ON saas_lesson_activity(org_id, user_id, opened_at DESC);
+
+CREATE TABLE IF NOT EXISTS saas_lesson_copies (
+  org_id text NOT NULL REFERENCES saas_orgs(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES saas_users(id) ON DELETE CASCADE,
+  request_id text NOT NULL,
+  source_id text NOT NULL,
+  target_class text NOT NULL,
+  copy_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (org_id, user_id, request_id)
+);
+
+
 -- U02: leases, retries and breakpoints. Existing rows keep working because
 -- every column is additive and defaults are inert.
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;

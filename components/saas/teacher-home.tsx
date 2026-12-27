@@ -34,7 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { LessonQuote, type LessonQuoteState } from '@/components/saas/lesson-quote';
 import { isUniversityModePublic } from '@/lib/config/feature-flags';
-import { useDraftCache } from '@/lib/hooks/use-draft-cache';
+import { ContinueLessons, LibrarySearch, WorkspaceTasks } from './workspace-lessons';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import {
   courseMaterialFingerprint,
@@ -146,7 +146,13 @@ export function SaasHomePage() {
   return (
     <SchoolWorkspaceProvider>
       <WorkspaceShell view="home">
-        <TeacherHomeForm />
+        <TeacherHomeForm
+          key={
+            session.status === 'signed-in'
+              ? JSON.stringify([session.account.orgId, session.account.userId])
+              : undefined
+          }
+        />
       </WorkspaceShell>
     </SchoolWorkspaceProvider>
   );
@@ -453,34 +459,81 @@ function TeacherHomeForm() {
     [webSearchProvidersConfig],
   );
 
-  const { cachedValue: cachedRequirement, updateCache: updateRequirementCache } =
-    useDraftCache<string>({ key: 'requirementDraft' });
-  const draftRestoredRef = useRef(false);
-  const briefRestoredRef = useRef(false);
+  const draftKey =
+    session.status === 'signed-in' && session.account.orgId
+      ? JSON.stringify(['teacher-brief-v1', session.account.orgId, session.account.userId])
+      : '';
+  const [draftTime, setDraftTime] = useState('');
+  const [missing, setMissing] = useState<string[]>([]);
+  const [restored, setRestored] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const changed = useRef(false);
+  const submitted = useRef(false);
+  const draftReady = useRef(false);
   useEffect(() => {
-    if (briefRestoredRef.current || session.status !== 'signed-in' || !session.account.lessonBrief)
-      return;
-    briefRestoredRef.current = true;
-    const { grade, objectives } = session.account.lessonBrief;
-    setForm((prev) => (prev.grade || prev.objectives ? prev : { ...prev, grade, objectives }));
-  }, [session]);
+    if (!draftKey || draftReady.current || session.status !== 'signed-in') return;
+    draftReady.current = true;
+    const brief = session.account.lessonBrief;
+    try {
+      const value = JSON.parse(localStorage.getItem(draftKey) ?? 'null');
+      if (value && typeof value.savedAt === 'string' && !changed.current) {
+        const fields = { ...initialFormState };
+        for (const key of [
+          'requirement',
+          ...requiredBriefFields,
+          ...optionalBriefFields,
+        ] as const) {
+          if (typeof value.fields?.[key] === 'string') fields[key] = value.fields[key];
+        }
+        fields.interactiveMode = value.fields?.interactiveMode === true;
+        setForm(fields);
+        setDraftTime(value.savedAt);
+        setMissing(
+          Array.isArray(value.files)
+            ? value.files.filter((f: unknown) => typeof f === 'string')
+            : [],
+        );
+        setRestored(true);
+        setMoreOpen(optionalBriefFields.some((k) => fields[k]));
+        return;
+      }
+    } catch {
+      /* Browser storage may be unavailable. */
+    }
+    if (brief)
+      setForm((prev) =>
+        prev.grade || prev.objectives
+          ? prev
+          : { ...prev, grade: brief.grade, objectives: brief.objectives },
+      );
+  }, [draftKey, session]);
   useEffect(() => {
-    if (draftRestoredRef.current) return;
-    if (!cachedRequirement) return;
-    draftRestoredRef.current = true;
-    setForm((prev) => (prev.requirement ? prev : { ...prev, requirement: cachedRequirement }));
-  }, [cachedRequirement]);
+    if (!draftKey || !draftReady.current || submitted.current || !changed.current) return;
+    const { courseMaterials, ...fields } = form;
+    const savedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          savedAt,
+          fields,
+          files: [...missing, ...courseMaterials.map((m) => m.name)],
+        }),
+      );
+      setDraftTime(savedAt);
+    } catch {
+      setDraftTime('failed');
+    }
+  }, [form, draftKey, missing]);
 
-  const updateForm = useCallback(
-    <K extends keyof FormState>(field: K, value: FormState[K]) => {
-      setForm((prev) => ({ ...prev, [field]: value }));
-      if (field === 'requirement') updateRequirementCache(value as string);
-    },
-    [updateRequirementCache],
-  );
+  const updateForm = useCallback(<K extends keyof FormState>(field: K, value: FormState[K]) => {
+    changed.current = true;
+    setForm((prev) => ({ ...prev, [field]: value }));
+  }, []);
 
   const addCourseMaterials = (files: File[]) => {
     if (preparingGenerate) return;
+    changed.current = true;
     const dedupedFiles = dedupeCourseMaterialFiles(form.courseMaterials, files);
     const startOrder = form.courseMaterials.length + 1;
     const additions = dedupedFiles.map((file, index) => ({
@@ -493,6 +546,8 @@ function TeacherHomeForm() {
       order: startOrder + index,
     }));
     if (additions.length === 0) return;
+    setMissing((names) => names.filter((name) => !additions.some((file) => file.name === name)));
+    setMissing((names) => names.filter((name) => !additions.some((file) => file.name === name)));
     setForm((prev) => {
       const missing = additions.filter((addition) => {
         if (prev.courseMaterials.some((item) => item.id === addition.id)) return false;
@@ -508,6 +563,7 @@ function TeacherHomeForm() {
   const removeCourseMaterial = useCallback(
     (id: string) => {
       if (preparingGenerate) return;
+      changed.current = true;
       setForm((prev) => ({
         ...prev,
         courseMaterials: prev.courseMaterials
@@ -605,6 +661,10 @@ function TeacherHomeForm() {
       setError(t('teacherWorkspace.noClasses'));
       return;
     }
+    if (missing.length) {
+      setError('请重新选择附件或确认不再使用。');
+      return;
+    }
     if (!quoteOk) {
       setError(t('teacherWorkspace.quoteNotReady'));
       return;
@@ -688,6 +748,12 @@ function TeacherHomeForm() {
         schoolNarrationEnabled: narrationOn,
       };
       sessionStorage.setItem('generationSession', JSON.stringify(sessionState));
+      submitted.current = true;
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        /* draft storage optional */
+      }
       router.push('/generation-preview');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('upload.generateFailed'));
@@ -762,7 +828,12 @@ function TeacherHomeForm() {
   return (
     <div className="mx-auto w-full max-w-[840px] px-3 py-5 sm:px-6 sm:py-8">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold tracking-tight">{t('teacherWorkspace.newLesson')}</h1>
+        <h1 className="shrink-0 text-lg font-semibold tracking-tight">
+          {t('teacherWorkspace.newLesson')}
+        </h1>
+        <div className="ml-auto flex justify-end min-w-0 flex-1">
+          <LibrarySearch />
+        </div>
         <Popover>
           <PopoverTrigger asChild>
             <Button type="button" variant="ghost" size="sm" className="text-xs">
@@ -783,7 +854,67 @@ function TeacherHomeForm() {
         </Popover>
       </div>
 
+      <WorkspaceTasks compact />
+      {draftTime ? (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {restored ? (
+            <button
+              type="button"
+              className="font-medium text-primary"
+              onClick={() => {
+                setExpanded(true);
+                document.getElementById('lesson-topic')?.focus();
+              }}
+            >
+              继续填写
+            </button>
+          ) : null}
+          {draftTime === 'failed'
+            ? '浏览器未能保存草稿，请先保留输入内容'
+            : '草稿仅保存在此浏览器 · ' + new Date(draftTime).toLocaleString()}
+          <button
+            type="button"
+            className="ml-auto hover:underline"
+            onClick={() => {
+              if (!window.confirm('清空当前备课草稿和附件选择？')) return;
+              try {
+                localStorage.removeItem(draftKey);
+              } catch {
+                setError('清除草稿失败');
+                return;
+              }
+              changed.current = false;
+              setExpanded(true);
+              setForm(initialFormState);
+              setMissing([]);
+              setDraftTime('');
+              setRestored(false);
+              setNarrationOn(false);
+              setError(null);
+              setMoreOpen(false);
+            }}
+          >
+            清空草稿
+          </button>
+        </div>
+      ) : null}
+      {missing.length ? (
+        <p role="status" className="mb-3 text-sm text-amber-700">
+          请重新选择附件：{missing.join('、')}{' '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              changed.current = true;
+              setMissing([]);
+            }}
+          >
+            不再使用
+          </button>
+        </p>
+      ) : null}
       <form
+        onFocus={() => setExpanded(true)}
         noValidate
         className="space-y-4 rounded-2xl border border-border/70 bg-background/95 p-4 shadow-sm sm:p-6"
         onSubmit={(event) => {
@@ -798,298 +929,318 @@ function TeacherHomeForm() {
             id="lesson-topic"
             aria-label={t('teacherWorkspace.topicLabel')}
             required
-            rows={4}
+            rows={desk?.recent?.length && !expanded && !form.requirement ? 1 : 3}
             value={form.requirement}
             onChange={(event) => updateForm('requirement', event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('upload.topicExample')}
-            className="min-h-[96px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-[13px] leading-relaxed placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-h-[54px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-[13px] leading-relaxed placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
           />
         </div>
-
-        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          {renderBriefField('grade', true)}
-          {renderBriefField('objectives', true)}
-        </div>
-
-        <details className="group rounded-lg border border-border/70 bg-muted/10">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <ChevronRight
-              className="size-3.5 transition-transform group-open:rotate-90"
-              aria-hidden="true"
-            />
-            <span className="font-medium text-foreground">
-              {t('teacherWorkspace.extraDetails')}
-            </span>
-            <span className="truncate text-xs">
-              {filledExtras.length
-                ? filledExtras.map((key) => t(`upload.${key}`)).join(' · ')
-                : t('upload.optional')}
-            </span>
-          </summary>
-          <div className="grid gap-x-4 gap-y-3 border-t border-border/60 p-3 md:grid-cols-3">
-            {optionalBriefFields.map((key) => renderBriefField(key, false))}
-          </div>
-        </details>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={materialInputRef}
-            type="file"
-            multiple
-            accept={acceptForCurrentProvider}
-            aria-label={t('teacherWorkspace.uploadMaterials')}
-            className="hidden"
-            disabled={preparingGenerate}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              if (files.length > 0) handleMaterialFiles(files);
-              event.target.value = '';
+        {desk?.recent?.length && !expanded && !form.requirement && !restored ? (
+          <button
+            className="text-sm text-primary hover:underline"
+            type="button"
+            onClick={() => {
+              setExpanded(true);
+              document.getElementById('lesson-topic')?.focus();
             }}
-          />
-          <button
-            type="button"
-            disabled={preparingGenerate}
-            onClick={() => materialInputRef.current?.click()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Paperclip className="size-3.5" aria-hidden="true" />
-            {t('teacherWorkspace.addMaterials')}
+            填写年级和教学目标 →
           </button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-pressed={narrationOn}
-                title={t('teacherWorkspace.narrationHint')}
-                onClick={() => setNarrationOn((value) => !value)}
-                disabled={preparingGenerate}
-                className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                  narrationOn
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
-                    : 'border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                {narrationOn ? (
-                  <Volume2 className="size-3.5" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="size-3.5" aria-hidden="true" />
-                )}
-                {narrationOn
-                  ? t('teacherWorkspace.narrationOn')
-                  : t('teacherWorkspace.narrationOff')}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-64 text-xs">
-              {t('teacherWorkspace.narrationHint')}
-            </TooltipContent>
-          </Tooltip>
-          <button
-            type="button"
-            aria-expanded={moreOpen}
-            aria-controls="more-class-settings"
-            onClick={() => setMoreOpen((value) => !value)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            {t('teacherWorkspace.moreSettings')}
-            <ChevronDown
-              className={cn('size-3.5 transition-transform', moreOpen && 'rotate-180')}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+        ) : null}
+        <div
+          className={
+            desk?.recent?.length && !expanded && !form.requirement && !restored
+              ? 'hidden'
+              : 'contents'
+          }
+        >
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            {renderBriefField('grade', true)}
+            {renderBriefField('objectives', true)}
+          </div>
 
-        {form.courseMaterials.length > 0 ? (
-          <ul aria-label={t('teacherWorkspace.attachedMaterials')} className="space-y-1.5">
-            {[...form.courseMaterials]
-              .sort((a, b) => a.order - b.order)
-              .map((item) => (
-                <li
-                  key={item.id}
-                  className="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-1.5 text-xs"
+          <details className="group rounded-lg border border-border/70 bg-muted/10">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                className="size-3.5 transition-transform group-open:rotate-90"
+                aria-hidden="true"
+              />
+              <span className="font-medium text-foreground">
+                {t('teacherWorkspace.extraDetails')}
+              </span>
+              <span className="truncate text-xs">
+                {filledExtras.length
+                  ? filledExtras.map((key) => t(`upload.${key}`)).join(' · ')
+                  : t('upload.optional')}
+              </span>
+            </summary>
+            <div className="grid gap-x-4 gap-y-3 border-t border-border/60 p-3 md:grid-cols-3">
+              {optionalBriefFields.map((key) => renderBriefField(key, false))}
+            </div>
+          </details>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={materialInputRef}
+              type="file"
+              multiple
+              accept={acceptForCurrentProvider}
+              aria-label={t('teacherWorkspace.uploadMaterials')}
+              className="hidden"
+              disabled={preparingGenerate}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                if (files.length > 0) handleMaterialFiles(files);
+                event.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              disabled={preparingGenerate}
+              onClick={() => materialInputRef.current?.click()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Paperclip className="size-3.5" aria-hidden="true" />
+              {t('teacherWorkspace.addMaterials')}
+            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-pressed={narrationOn}
+                  title={t('teacherWorkspace.narrationHint')}
+                  onClick={() => setNarrationOn((value) => !value)}
+                  disabled={preparingGenerate}
+                  className={cn(
+                    'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                    narrationOn
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                      : 'border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
                 >
-                  <Paperclip
-                    className="size-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={item.name}>
-                    {item.name}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={preparingGenerate}
-                    aria-label={`${t('toolbar.removeCourseMaterial')} ${item.name}`}
-                    onClick={() => removeCourseMaterial(item.id)}
-                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                  {narrationOn ? (
+                    <Volume2 className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="size-3.5" aria-hidden="true" />
+                  )}
+                  {narrationOn
+                    ? t('teacherWorkspace.narrationOn')
+                    : t('teacherWorkspace.narrationOff')}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-64 text-xs">
+                {t('teacherWorkspace.narrationHint')}
+              </TooltipContent>
+            </Tooltip>
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls="more-class-settings"
+              onClick={() => setMoreOpen((value) => !value)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              {t('teacherWorkspace.moreSettings')}
+              <ChevronDown
+                className={cn('size-3.5 transition-transform', moreOpen && 'rotate-180')}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          {form.courseMaterials.length > 0 ? (
+            <ul aria-label={t('teacherWorkspace.attachedMaterials')} className="space-y-1.5">
+              {[...form.courseMaterials]
+                .sort((a, b) => a.order - b.order)
+                .map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-1.5 text-xs"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-          </ul>
-        ) : null}
+                    <Paperclip
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate" title={item.name}>
+                      {item.name}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={preparingGenerate}
+                      aria-label={`${t('toolbar.removeCourseMaterial')} ${item.name}`}
+                      onClick={() => removeCourseMaterial(item.id)}
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
 
-        {moreOpen ? (
-          <div
-            id="more-class-settings"
-            className="space-y-4 overflow-hidden rounded-xl border border-border/70 bg-muted/10 p-3"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <img
-                src={avatar}
-                alt=""
-                className="size-10 rounded-full object-cover ring-1 ring-border/60"
-              />
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                aria-label={t('profile.chooseAvatar')}
-                onChange={handleAvatar}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => avatarInputRef.current?.click()}
-              >
-                <ImagePlus className="size-3.5" aria-hidden="true" />
-                {t('profile.chooseAvatar')}
-              </Button>
-              <label className="flex min-w-[160px] flex-1 items-center gap-2 text-xs text-muted-foreground">
-                <span className="shrink-0">{t('profile.title')}</span>
-                <Input
-                  value={nickname}
-                  onChange={(event) => setNickname(event.target.value)}
-                  placeholder={t('profile.defaultTeacherNickname')}
-                  maxLength={40}
-                  aria-label={t('profile.title')}
-                  className="h-8 text-xs"
+          {moreOpen ? (
+            <div
+              id="more-class-settings"
+              className="space-y-4 overflow-hidden rounded-xl border border-border/70 bg-muted/10 p-3"
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <img
+                  src={avatar}
+                  alt=""
+                  className="size-10 rounded-full object-cover ring-1 ring-border/60"
                 />
-              </label>
-            </div>
-            <div className="flex max-w-full flex-wrap items-center gap-2">
-              <div className="max-w-full overflow-x-auto pb-1">
-                <AgentBar />
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  aria-label={t('profile.chooseAvatar')}
+                  onChange={handleAvatar}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  <ImagePlus className="size-3.5" aria-hidden="true" />
+                  {t('profile.chooseAvatar')}
+                </Button>
+                <label className="flex min-w-[160px] flex-1 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="shrink-0">{t('profile.title')}</span>
+                  <Input
+                    value={nickname}
+                    onChange={(event) => setNickname(event.target.value)}
+                    placeholder={t('profile.defaultTeacherNickname')}
+                    maxLength={40}
+                    aria-label={t('profile.title')}
+                    className="h-8 text-xs"
+                  />
+                </label>
               </div>
-              <InteractiveModeButton
-                pressed={form.interactiveMode}
-                label={t('toolbar.interactiveModeLabel')}
-                onPressedChange={(pressed) => updateForm('interactiveMode', pressed)}
+              <div className="flex max-w-full flex-wrap items-center gap-2">
+                <div className="max-w-full overflow-x-auto pb-1">
+                  <AgentBar />
+                </div>
+                <InteractiveModeButton
+                  pressed={form.interactiveMode}
+                  label={t('toolbar.interactiveModeLabel')}
+                  onPressedChange={(pressed) => updateForm('interactiveMode', pressed)}
+                />
+              </div>
+              {webSearchAvailable ? (
+                <button
+                  type="button"
+                  aria-pressed={webSearchEnabled}
+                  onClick={() => setWebSearchEnabled(!webSearchEnabled)}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
+                    webSearchEnabled
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                      : 'border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {t('toolbar.webSearchProvider')}
+                  {webSearchEnabled && webSearchProviderId ? ` · ${webSearchProviderId}` : ''}
+                </button>
+              ) : null}
+              <textarea
+                value={bio}
+                onChange={(event) => setBio(event.target.value)}
+                placeholder={t('profile.bioPlaceholder')}
+                aria-label={t('profile.title')}
+                rows={3}
+                className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
               />
             </div>
-            {webSearchAvailable ? (
-              <button
-                type="button"
-                aria-pressed={webSearchEnabled}
-                onClick={() => setWebSearchEnabled(!webSearchEnabled)}
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
-                  webSearchEnabled
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
-                    : 'border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                {t('toolbar.webSearchProvider')}
-                {webSearchEnabled && webSearchProviderId ? ` · ${webSearchProviderId}` : ''}
-              </button>
-            ) : null}
-            <textarea
-              value={bio}
-              onChange={(event) => setBio(event.target.value)}
-              placeholder={t('profile.bioPlaceholder')}
-              aria-label={t('profile.title')}
-              rows={2}
-              className="w-full resize-y rounded-md border border-input bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            />
-          </div>
-        ) : null}
+          ) : null}
 
-        {manageableClasses.length === 0 ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200"
-          >
-            <span>{t('teacherWorkspace.noClasses')}</span>
-            {isAdmin ? (
-              <Link href="/school/classes" className="font-medium underline">
-                {t('teacherWorkspace.goToClasses')}
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">
-              {t('teacherWorkspace.expectedFee')} · {t('teacherWorkspace.availableBalance')}
+          {manageableClasses.length === 0 ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              <span>{t('teacherWorkspace.noClasses')}</span>
+              {isAdmin ? (
+                <Link href="/school/classes" className="font-medium underline">
+                  {t('teacherWorkspace.goToClasses')}
+                </Link>
+              ) : null}
             </div>
-            <LessonQuote
-              key={quoteKey}
-              onSufficient={acceptQuote}
-              onState={handleQuoteState}
-              className="px-0 pb-0"
-            />
-            {quoteState.ready && quoteState.failed ? (
-              <button
-                type="button"
-                onClick={() => setQuoteKey((value) => value + 1)}
-                className="text-xs text-primary underline"
-              >
-                {t('teacherWorkspace.recheckQuote')}
-              </button>
-            ) : null}
-            {quoteState.ready && !quoteState.failed && !quoteState.sufficient ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
-                <span>
-                  {isAdmin
-                    ? t('teacherWorkspace.quoteInsufficientAdmin')
-                    : t('teacherWorkspace.quoteInsufficientTeacher')}
-                </span>
-                {isAdmin ? (
-                  <Link href="/school/wallet" className="text-primary underline">
-                    {t('teacherWorkspace.goToWallet')}
-                  </Link>
-                ) : null}
+          ) : null}
+
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="text-xs font-medium text-muted-foreground">
+                {t('teacherWorkspace.expectedFee')} · {t('teacherWorkspace.availableBalance')}
               </div>
-            ) : null}
+              <LessonQuote
+                key={quoteKey}
+                onSufficient={acceptQuote}
+                onState={handleQuoteState}
+                className="px-0 pb-0"
+              />
+              {quoteState.ready && quoteState.failed ? (
+                <button
+                  type="button"
+                  onClick={() => setQuoteKey((value) => value + 1)}
+                  className="text-xs text-primary underline"
+                >
+                  {t('teacherWorkspace.recheckQuote')}
+                </button>
+              ) : null}
+              {quoteState.ready && !quoteState.failed && !quoteState.sufficient ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
+                  <span>
+                    {isAdmin
+                      ? t('teacherWorkspace.quoteInsufficientAdmin')
+                      : t('teacherWorkspace.quoteInsufficientTeacher')}
+                  </span>
+                  {isAdmin ? (
+                    <Link href="/school/wallet" className="text-primary underline">
+                      {t('teacherWorkspace.goToWallet')}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className={cn(
+                'inline-flex h-10 min-w-[128px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-all',
+                canSubmit
+                  ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
+                  : 'cursor-not-allowed bg-muted text-muted-foreground/50',
+              )}
+            >
+              {preparingGenerate ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  {t('teacherWorkspace.preparing')}
+                </>
+              ) : (
+                <>
+                  {t('teacherWorkspace.startPreparing')}
+                  <Plus className="size-4" aria-hidden="true" />
+                </>
+              )}
+            </button>
           </div>
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={cn(
-              'inline-flex h-10 min-w-[128px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-all',
-              canSubmit
-                ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
-                : 'cursor-not-allowed bg-muted text-muted-foreground/50',
-            )}
-          >
-            {preparingGenerate ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                {t('teacherWorkspace.preparing')}
-              </>
-            ) : (
-              <>
-                {t('teacherWorkspace.startPreparing')}
-                <Plus className="size-4" aria-hidden="true" />
-              </>
-            )}
-          </button>
         </div>
       </form>
+      <ContinueLessons />
     </div>
   );
 }

@@ -14,14 +14,18 @@ export async function rememberLessonBrief(
   );
 }
 
-export async function latestLessonBrief(db: SaasDb, orgId: string): Promise<LessonBrief | null> {
+export async function latestLessonBrief(
+  db: SaasDb,
+  orgId: string,
+  userId?: string,
+): Promise<LessonBrief | null> {
   const found = await db.query<LessonBrief>(
     `SELECT grade, textbook, periods, objectives, baseline
        FROM saas_lessons
-      WHERE org_id = $1 AND objectives <> ''
+      WHERE org_id = $1 AND ($2::text IS NULL OR created_by=$2) AND objectives <> ''
       ORDER BY created_at DESC
       LIMIT 1`,
-    [orgId],
+    [orgId, userId ?? null],
   );
   return found.rows[0] ?? null;
 }
