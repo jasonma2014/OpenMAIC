@@ -39,16 +39,13 @@ the `production` environment):
   `DATABASE_URL` here manually; the workflow injects the prod URL.
 
 Cloudflare Containers requires the Workers Paid plan ($5/month minimum) on the
-account. The domain `840513.xyz` is managed in the same Cloudflare account;
-the custom-domain route is created by Wrangler on deploy. The old Lighthouse A
-record for `840513.xyz` has been removed; the zone is set to Full (strict) SSL,
-Always Use HTTPS and minimum TLS 1.2. Before the first production deploy, add
-the GitHub secrets above and confirm the account has Workers Paid.
+account. The current staging domain points to the Tencent VM. Do not bind
+the Worker to it while the VM is active. Use a separate domain for a trial.
 
-## Deploy flow
+## Manual deployment
 
-`.github/workflows/deploy-cloudflare.yml` triggers on pushes to `main`,
-pull requests to `main`/`feat/saas` (tests only), and manual dispatch:
+Cloudflare deployment is manual only. Pushes to main use the VM workflow.
+See [the VM runbook](../vm/README.md).
 
 1. `test`: install dependencies and run `pnpm test`.
 2. `deploy` (main only, `production` environment):

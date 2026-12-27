@@ -16,6 +16,8 @@ const interactionRoute: UserStageRoute = { model: 'minimax-m2.7' };
 /**
  * Stages intentionally not covered by any Course Model Config station. Each
  * exception is deliberate, not a missed knob:
+ * - knowledge-extract: school material extraction and quiz analysis use the
+ *   server's MODEL_ROUTES, without a course-level user override;
  * - conversation-title: reuses the agent-driver connection, not a course stage;
  * - generate-classroom / maic-agent: mainline / legacy entry points;
  * - maic-agent-driver: operator-only. It is resolved exclusively from the
@@ -24,6 +26,7 @@ const interactionRoute: UserStageRoute = { model: 'minimax-m2.7' };
  *   user-level override for it.
  */
 const STAGES_WITHOUT_A_STATION = [
+  'knowledge-extract',
   'conversation-title',
   'generate-classroom',
   'maic-agent',

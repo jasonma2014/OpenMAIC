@@ -720,7 +720,9 @@ describe('Quiz/PBL cover cards in a real browser', () => {
 
   beforeAll(async () => {
     try {
-      browser = await chromium.launch();
+      browser = await chromium.launch({
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      });
       page = await browser.newPage();
       await page.route(HARNESS_URL, (route) =>
         route.fulfill({

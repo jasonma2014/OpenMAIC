@@ -1,10 +1,6 @@
 name: Deploy to Cloudflare Containers
 
 on:
-  pull_request:
-    branches: [main, feat/saas]
-  push:
-    branches: [main, feat/saas]
   workflow_dispatch:
 
 concurrency:

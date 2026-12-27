@@ -1,0 +1,96 @@
+name: Zhixu staging
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: bash -n deploy/vm/release.sh && bash -n deploy/vm/package.sh
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: bash deploy/vm/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-${{ github.sha }}
+          path: release.tar.zst
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: true
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: staging
+      url: ${{ vars.SITE_URL }}
+    concurrency:
+      group: zhixu-staging-vm
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-${{ github.sha }}
+      - name: Verify branch and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          PORT: ${{ vars.DEPLOY_PORT }}
+          USER_NAME: ${{ vars.DEPLOY_USER }}
+          SERVER_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by $latest, no deployment." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$dir/key"
+          printf '%s\n' "$SERVER_KEYS" > "$dir/known_hosts"
+          unset PRIVATE_KEY SERVER_KEYS GH_TOKEN
+          digest=$(sha256sum release.tar.zst | cut -d' ' -f1)
+          { printf '%s %s\n' "$GITHUB_SHA" "$digest"; cat release.tar.zst; } |
+            ssh -T -p "$PORT" -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+              -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 "$USER_NAME@$HOST"
+          curl -fsS --retry 3 --retry-all-errors --max-time 25 "$SITE_URL/login" -o /dev/null
+          echo "Published $GITHUB_SHA to $SITE_URL" >> "$GITHUB_STEP_SUMMARY"

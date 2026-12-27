@@ -421,6 +421,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ### U12 部署、恢复与运维交付
 
+- 2026-12-27 接入 main 推送至腾讯云测试站的自动发布。Cloudflare 改为手动，GitHub staging 仅允许 main，使用专用受限部署密钥。独立执行单元测试与 Linux 构建，切换前备份，切换后核对登录和课程。首次线上执行与回滚演练待验证。见 [单机部署](../deploy/vm/README.md)。
+
 - 2026-12-27 Cloudflare 部署配置触发分支对齐主分支：`.github/workflows/deploy-cloudflare.yml` 的 `push`/`pull_request` 监听分支由 `master` 改为 `main`，`deploy` 作业 ref 判断由 `refs/heads/master` 改为 `refs/heads/main`；`deploy/cloudflare/README.md` 同步更新。已提交合并并推送 `main`（`73267881`），push 触发 CI（run 52050009867）、Storage PostgreSQL Contract（run 52050009838）与 Deploy to Cloudflare Containers（run 52050009839）三个 workflow；Storage 契约通过；CI 失败于 `Package version bumps (main push)`（`generation` 0.3.14→0.3.14 未升版本）与 Playwright Chromium 下载；部署 workflow 的 Unit tests 因既有 `tests/config/station-stage-keys.test.ts` 失败（`knowledge-extract` 未列入站点）未通过，`deploy` 作业 skipped；仓库 secrets 仍缺 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，未执行实际 Cloudflare 部署。
 
 - 2026-12-25 U03 新加坡测试站已发布首页与 12 个语言包（`94d4f7b0`）。以旧站运行版本为基线，沿用 Linux 依赖及原数据目录，3663 个运行文件通过哈希校验。切换前无排队及执行中的备课，已保留旧版、数据库和文件备份。切换后应用和执行器均为 active，未发生自动重启。
@@ -621,6 +623,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 这些是实验目标，不代表已有客户承诺。付费试点需明确交付内容、验收、服务期及持续调用成本。
 
 ## 8. 变更与验证日志
+
+- 2026-12-27 U12 新增 staging 工作流、打包脚本、受限发布及登录回读检查，待 GitHub 推送验证。
 
 - 2026-12-27 U03 剩余项续做与验证：新增课程版本实体/接口/课程库面板（不可变快照、单已发布版本、团队权限），补充旧库迁移回滚文档与真实 PostgreSQL 临时库备份/迁移/恢复演练，通过课程版本真实 DB E2E、高校模式入口/邀请 E2E、教师预览统计排除断言与截图。U03 继续推进（详见 6.U03 与 6.U08）。
 
