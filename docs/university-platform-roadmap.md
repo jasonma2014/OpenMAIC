@@ -423,7 +423,7 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ### U12 部署、恢复与运维交付
 
-- 2026-12-27 接入 main 推送至腾讯云测试站的自动发布。Cloudflare 改为手动，GitHub staging 仅允许 main，使用专用受限部署密钥。独立执行单元测试与 Linux 构建，切换前备份，切换后核对登录和课程。[首次 main 推送](https://github.com/jasonma2014/OpenMAIC/actions/runs/52083588240) 于北京时间 16:47:41 至 16:55:35 成功发布 87531f0c。单测 8969 通过、99 跳过，构建、备份、域名登录、三页样课回读及退出后鉴权通过，四个测试账号保留。执行器首次轮询早于网页就绪，重试恢复，随后调整主机脚本为网页验证后再启动执行器。隔离目录使用模拟服务验证切换和失败回退，未在运行站点注入故障。见 [单机部署](../deploy/vm/README.md)。
+- 2026-12-27 接入 main 推送至腾讯云测试站的自动发布。Cloudflare 改为手动，GitHub staging 仅允许 main，使用专用受限部署密钥。独立执行单元测试与 Linux 构建，切换前备份，切换后核对登录和课程。[首次 main 推送](https://github.com/jasonma2014/OpenMAIC/actions/runs/52083588240) 于北京时间 16:47:41 至 16:55:35 成功发布 87531f0c。单测 8969 通过、99 跳过，构建、备份、域名登录、三页样课回读及退出后鉴权通过，四个测试账号保留。执行器首次轮询早于网页就绪，重试恢复，随后调整主机脚本为网页验证后再启动执行器。[第二次推送](https://github.com/jasonma2014/OpenMAIC/actions/runs/52085039600) 于 17:01:06 至 17:08:57 发布 41304f93，主机版本一致，双服务正常，启动日志未再出现首次轮询错误。隔离目录使用模拟服务验证切换和失败回退，未在运行站点注入故障。见 [单机部署](../deploy/vm/README.md)。
 
 - 2026-12-27 Cloudflare 部署配置触发分支对齐主分支：`.github/workflows/deploy-cloudflare.yml` 的 `push`/`pull_request` 监听分支由 `master` 改为 `main`，`deploy` 作业 ref 判断由 `refs/heads/master` 改为 `refs/heads/main`；`deploy/cloudflare/README.md` 同步更新。已提交合并并推送 `main`（`73267881`），push 触发 CI（run 52050009867）、Storage PostgreSQL Contract（run 52050009838）与 Deploy to Cloudflare Containers（run 52050009839）三个 workflow；Storage 契约通过；CI 失败于 `Package version bumps (main push)`（`generation` 0.3.14→0.3.14 未升版本）与 Playwright Chromium 下载；部署 workflow 的 Unit tests 因既有 `tests/config/station-stage-keys.test.ts` 失败（`knowledge-extract` 未列入站点）未通过，`deploy` 作业 skipped；仓库 secrets 仍缺 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，未执行实际 Cloudflare 部署。
 
@@ -626,7 +626,9 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ## 8. 变更与验证日志
 
-- 2026-12-27 U12 新增 staging 工作流、打包脚本、受限发布及登录回读检查，实测 main 推送到腾讯云耗时 7 分 54 秒。Storage PostgreSQL Contract 通过。独立 [CI](https://github.com/jasonma2014/OpenMAIC/actions/runs/52083588096) 的格式、ESLint、类型和 i18n 检查未全绿，不属于 staging 发布前置条件。
+- 2026-12-27 U06/U12 教师图谱修复已合入 main，第二次自动发布成功，Storage PostgreSQL Contract 通过。新加坡测试站 HTTPS、登录与样课回读通过。浏览器实测材料教师选课、图谱读取与 AI 抽取入口正常，机电与智能制造教师均显示空状态。公网连接偶发关闭，第三个账号重试时将域名定向至测试机 IP 并校验证书。未调用模型。独立 CI 质量检查仍有失败。
+
+- 2026-12-27 U12 新增 staging 工作流、打包脚本、受限发布及登录回读检查，实测 main 推送到腾讯云耗时 7 分 54 秒。Storage PostgreSQL Contract 通过。独立 [CI](https://github.com/jasonma2014/OpenMAIC/actions/runs/52083588096) 的格式、ESLint 和类型检查失败，i18n 通过，上述检查，不属于 staging 发布前置条件。
 - 2026-12-27 U06/U03/U12 教师图谱修复。课程和图谱单测 2 文件 25 项通过，工作台模拟浏览器 4 项通过，含教师选课、空状态和学生直达限制。新加坡测试站独立版本构建、发布校验、服务健康及执行器检查通过。实测材料教师从无课程变为可见 1 门，可读取图谱（0 点、0 关系），浏览器已选课并展开 AI 抽取输入区；其余两位教师显示空状态，直接读取该课图谱均被拒绝。未写入知识点、调用模型、执行真实审核或发布至生产。U06 仍进行中。
 
 - 2026-12-27 U03 剩余项续做与验证：新增课程版本实体/接口/课程库面板（不可变快照、单已发布版本、团队权限），补充旧库迁移回滚文档与真实 PostgreSQL 临时库备份/迁移/恢复演练，通过课程版本真实 DB E2E、高校模式入口/邀请 E2E、教师预览统计排除断言与截图。U03 继续推进（详见 6.U03 与 6.U08）。
