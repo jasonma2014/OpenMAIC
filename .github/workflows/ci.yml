@@ -199,7 +199,7 @@ jobs:
         run: pnpm --filter @openmaic/storage run typecheck
 
       - name: Unit Tests (storage)
-        run: pnpm --filter @openmaic/storage test
+        run: pnpm --filter @openmaic/storage test --maxWorkers=2
 
   render-service:
     name: Render Service (typecheck + tests)

@@ -19,7 +19,7 @@ name: Publish @openmaic packages
 # start a publish, because tags can be created by anyone with write access on
 # any commit, including commits that never reached main.
 #
-# This fork only publishes via an explicit manual dispatch.
+# Pushes on release/npm only validate the candidate. Publishing requires a manual main dispatch.
 # REQUIRED REPOSITORY SETUP:
 #   - npm org `openmaic` created and owning the `@openmaic` scope
 #   - a GitHub Environment named `release` whose deployment branch rule allows
@@ -30,6 +30,15 @@ name: Publish @openmaic packages
 #     edit of this file collect the token without the environment.
 
 on:
+  push:
+    branches: [release/npm]
+    paths:
+      - "packages/@openmaic/dsl/package.json"
+      - "packages/@openmaic/generation/package.json"
+      - "packages/@openmaic/storage/package.json"
+      - "packages/@openmaic/renderer/package.json"
+      - "packages/@openmaic/editor/package.json"
+      - "packages/@openmaic/importer/package.json"
   workflow_dispatch:
     inputs:
       dry_run:
