@@ -547,7 +547,6 @@ function TeacherHomeForm() {
     }));
     if (additions.length === 0) return;
     setMissing((names) => names.filter((name) => !additions.some((file) => file.name === name)));
-    setMissing((names) => names.filter((name) => !additions.some((file) => file.name === name)));
     setForm((prev) => {
       const missing = additions.filter((addition) => {
         if (prev.courseMaterials.some((item) => item.id === addition.id)) return false;
@@ -925,7 +924,6 @@ function TeacherHomeForm() {
         <div className="space-y-1.5">
           <LessonFieldLabel field="topic" required />
           <textarea
-            ref={undefined}
             id="lesson-topic"
             aria-label={t('teacherWorkspace.topicLabel')}
             required

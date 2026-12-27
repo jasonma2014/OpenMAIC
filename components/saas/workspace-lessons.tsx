@@ -138,7 +138,7 @@ export function WorkspaceTasks({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!tasks.length) return null;
-  const first = tasks[0];
+  const [first] = tasks;
   if (compact)
     return (
       <details className="group mb-3 rounded-lg bg-amber-50/80 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
