@@ -174,6 +174,29 @@ CREATE TABLE IF NOT EXISTS saas_course_team (
   PRIMARY KEY (course_id, user_id)
 );
 
+-- U03: immutable course snapshots. Draft snapshots capture the current course
+-- structure at creation time, while publishing freezes one version at a time
+-- and keeps older published versions as archived history. Later edits to the
+-- current course must never rewrite a saved snapshot.
+CREATE TABLE IF NOT EXISTS saas_course_versions (
+  id text PRIMARY KEY,
+  org_id text NOT NULL REFERENCES saas_orgs(id),
+  course_id text NOT NULL REFERENCES saas_courses(id) ON DELETE CASCADE,
+  version integer NOT NULL CHECK (version > 0),
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+  snapshot jsonb NOT NULL,
+  change_summary text NOT NULL DEFAULT '',
+  created_by text NOT NULL REFERENCES saas_users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  published_by text REFERENCES saas_users(id),
+  published_at timestamptz,
+  archived_at timestamptz,
+  UNIQUE (course_id, version)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS saas_course_versions_one_published
+  ON saas_course_versions (course_id) WHERE status = 'published';
+
 CREATE TABLE IF NOT EXISTS saas_terms (
   id text PRIMARY KEY,
   org_id text NOT NULL REFERENCES saas_orgs(id),

@@ -28,13 +28,17 @@ import {
   addCourseChapter,
   addCourseTeamMember,
   createCourse,
+  createCourseVersion,
   createOffering,
   enrollStudent,
+  getCourseVersion,
   getOffering,
   listCourseChapters,
+  listCourseVersions,
   listCourses,
   listEnrollments,
   listOfferings,
+  publishCourseVersion,
 } from '@/lib/saas/courses';
 import { readWallet, rechargeTrialWallet } from '@/lib/saas/wallet';
 import { setTestSeat } from '@/lib/saas/data-origin';
@@ -582,6 +586,64 @@ export async function schoolActionFromBody(body: unknown): Promise<NextResponse>
             { userId: record.userId, role: record.role },
           ),
         );
+      } else if (action === 'course-version-create') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess(
+          {
+            version: await createCourseVersion(
+              db,
+              { userId: desk.userId, orgId: desk.orgId },
+              record.courseId,
+              { changeSummary: record.changeSummary },
+            ),
+          },
+          201,
+        );
+      } else if (action === 'course-version-publish') {
+        if (
+          !desk.orgId ||
+          typeof record.courseId !== 'string' ||
+          typeof record.versionId !== 'string'
+        ) {
+          return apiError('INVALID_REQUEST', 400, '缺少课程版本');
+        }
+        return apiSuccess({
+          version: await publishCourseVersion(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+            record.versionId,
+          ),
+        });
+      } else if (action === 'course-version-list') {
+        if (!desk.orgId || typeof record.courseId !== 'string') {
+          return apiError('INVALID_REQUEST', 400, '缺少课程');
+        }
+        return apiSuccess({
+          versions: await listCourseVersions(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+          ),
+        });
+      } else if (action === 'course-version-get') {
+        if (
+          !desk.orgId ||
+          typeof record.courseId !== 'string' ||
+          typeof record.versionId !== 'string'
+        ) {
+          return apiError('INVALID_REQUEST', 400, '缺少课程版本');
+        }
+        return apiSuccess({
+          version: await getCourseVersion(
+            db,
+            { userId: desk.userId, orgId: desk.orgId },
+            record.courseId,
+            record.versionId,
+          ),
+        });
       } else if (action === 'offering-create') {
         if (!desk.orgId) throw new SchoolError('forbidden');
         return apiSuccess(

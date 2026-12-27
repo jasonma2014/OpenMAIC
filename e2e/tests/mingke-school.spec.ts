@@ -326,14 +326,26 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
       await page.request.get(`/api/saas/lessons/${lesson.stageId}/results`)
     ).json();
     expect(previewReport.students).toHaveLength(1);
-    expect(previewReport.preview).toMatchObject({ attendance: 1, submissions: 1 });
+    expect(previewReport.students[0]).toMatchObject({
+      name: '验收学生',
+      correct: 1,
+      pendingReview: 1,
+    });
+    expect(previewReport.preview).toEqual({ attendance: 1, submissions: 1 });
 
     // Teacher reviews the written answer through the classroom results dialog.
     await page.getByRole('button', { name: '上课结果' }).click();
     await expect(page.getByRole('dialog')).toContainText('上课结果');
+    await expect(page.getByRole('dialog')).toContainText('教师预览 1 次到课 · 1 份作答');
+    await expect(page.getByRole('dialog')).toContainText('以上均不计入正式统计');
     await page.getByText(/已答 2\/2/).click();
     await expect(page.getByRole('button', { name: '判为正确', exact: true })).toBeVisible();
     await expect(page.getByRole('dialog')).toContainText('待批 1');
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+    await page.screenshot({
+      path: 'docs/evidence/u03-preview-stats-excluded.png',
+      fullPage: true,
+    });
     await page.screenshot({
       path: 'docs/evidence/u16e-results-no-email.png',
       fullPage: true,

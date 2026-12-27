@@ -228,6 +228,316 @@ export async function listCourseChapters(db: SaasDb, actor: Actor, courseId: str
   })) as CourseChapter[];
 }
 
+export type CourseVersionStatus = 'draft' | 'published' | 'archived';
+
+export interface CourseVersionSnapshot {
+  capturedAt: number;
+  course: {
+    id: string;
+    title: string;
+    grade: string;
+    subject: string;
+    departmentId: string | null;
+    status: Course['status'];
+  };
+  chapters: Array<{ id: string; title: string; orderIndex: number }>;
+  lessons: Array<{
+    stageId: string;
+    title: string;
+    grade: string;
+    subject: string;
+    chapterId: string | null;
+    offeringId: string | null;
+    classGroupId: string;
+    className: string;
+    createdBy: string;
+    createdAt: number;
+  }>;
+  team: Array<{ userId: string; role: string; name: string }>;
+}
+
+export interface CourseVersionSummary {
+  id: string;
+  courseId: string;
+  version: number;
+  status: CourseVersionStatus;
+  changeSummary: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: number;
+  publishedBy: string | null;
+  publishedByName: string | null;
+  publishedAt: number | null;
+  archivedAt: number | null;
+}
+
+export interface CourseVersion extends CourseVersionSummary {
+  snapshot: CourseVersionSnapshot;
+}
+
+async function buildCourseSnapshot(
+  db: SaasDb,
+  orgId: string,
+  courseId: string,
+): Promise<CourseVersionSnapshot> {
+  const courseResult = await db.query<{
+    id: string;
+    title: string;
+    grade: string;
+    subject: string;
+    department_id: string | null;
+    status: Course['status'];
+  }>(
+    `SELECT id, title, grade, subject, department_id, status
+       FROM saas_courses WHERE id = $1 AND org_id = $2`,
+    [courseId, orgId],
+  );
+  const course = courseResult.rows[0];
+  if (!course) throw new SchoolError('not-found');
+  const chapters = await db.query<{ id: string; title: string; order_index: number }>(
+    `SELECT id, title, order_index FROM saas_course_chapters
+      WHERE course_id = $1 ORDER BY order_index, id`,
+    [courseId],
+  );
+  const lessons = await db.query<{
+    stage_id: string;
+    title: string;
+    grade: string;
+    subject: string;
+    chapter_id: string | null;
+    offering_id: string | null;
+    class_group_id: string;
+    class_name: string;
+    created_by: string;
+    created_at: Date;
+  }>(
+    `SELECT l.stage_id, l.title, l.grade, l.subject, l.chapter_id, l.offering_id,
+            l.class_group_id, g.name AS class_name, l.created_by, l.created_at
+       FROM saas_lessons l
+       JOIN saas_class_groups g ON g.id = l.class_group_id
+      WHERE l.course_id = $1 AND l.org_id = $2
+      ORDER BY l.created_at, l.stage_id`,
+    [courseId, orgId],
+  );
+  const team = await db.query<{ user_id: string; role: string; display_name: string }>(
+    `SELECT t.user_id, t.role, u.display_name
+       FROM saas_course_team t
+       JOIN saas_users u ON u.id = t.user_id
+      WHERE t.course_id = $1
+      ORDER BY t.role, t.user_id`,
+    [courseId],
+  );
+  return {
+    capturedAt: Date.now(),
+    course: {
+      id: course.id,
+      title: course.title,
+      grade: course.grade,
+      subject: course.subject,
+      departmentId: course.department_id,
+      status: course.status,
+    },
+    chapters: chapters.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      orderIndex: row.order_index,
+    })),
+    lessons: lessons.rows.map((row) => ({
+      stageId: row.stage_id,
+      title: row.title,
+      grade: row.grade,
+      subject: row.subject,
+      chapterId: row.chapter_id,
+      offeringId: row.offering_id,
+      classGroupId: row.class_group_id,
+      className: row.class_name,
+      createdBy: row.created_by,
+      createdAt: new Date(row.created_at).getTime(),
+    })),
+    team: team.rows.map((row) => ({
+      userId: row.user_id,
+      role: row.role,
+      name: row.display_name,
+    })),
+  };
+}
+
+function mapCourseVersion(row: {
+  id: string;
+  course_id: string;
+  version: number;
+  status: CourseVersionStatus;
+  change_summary: string;
+  created_by: string;
+  created_by_name: string;
+  created_at: Date;
+  published_by: string | null;
+  published_by_name: string | null;
+  published_at: Date | null;
+  archived_at: Date | null;
+  snapshot?: CourseVersionSnapshot;
+}): CourseVersionSummary & { snapshot?: CourseVersionSnapshot } {
+  return {
+    id: row.id,
+    courseId: row.course_id,
+    version: row.version,
+    status: row.status,
+    changeSummary: row.change_summary,
+    createdBy: row.created_by,
+    createdByName: row.created_by_name,
+    createdAt: new Date(row.created_at).getTime(),
+    publishedBy: row.published_by,
+    publishedByName: row.published_by_name,
+    publishedAt: row.published_at ? new Date(row.published_at).getTime() : null,
+    archivedAt: row.archived_at ? new Date(row.archived_at).getTime() : null,
+    ...(row.snapshot ? { snapshot: row.snapshot } : {}),
+  };
+}
+
+export async function createCourseVersion(
+  db: SaasDb,
+  actor: Actor,
+  courseId: string,
+  input: { changeSummary?: unknown } = {},
+): Promise<CourseVersion> {
+  const changeSummary = typeof input.changeSummary === 'string' ? input.changeSummary.trim() : '';
+  if (changeSummary.length > 500) throw new SaasInputError('版本说明最多 500 字');
+  return db.transaction(async (tx) => {
+    await assertCourseEditor(tx, actor, courseId);
+    const course = await tx.query<{ id: string }>(
+      'SELECT id FROM saas_courses WHERE id = $1 AND org_id = $2 FOR UPDATE',
+      [courseId, actor.orgId],
+    );
+    if (!course.rows[0]) throw new SchoolError('not-found');
+    const next = await tx.query<{ next: number }>(
+      'SELECT COALESCE(max(version), 0) + 1 AS next FROM saas_course_versions WHERE course_id = $1',
+      [courseId],
+    );
+    const version = Number(next.rows[0]?.next ?? 1);
+    const snapshot = await buildCourseSnapshot(tx, actor.orgId, courseId);
+    const id = randomUUID();
+    await tx.query(
+      `INSERT INTO saas_course_versions
+         (id, org_id, course_id, version, status, snapshot, change_summary, created_by)
+       VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, $6, $7)`,
+      [
+        id,
+        actor.orgId,
+        courseId,
+        version,
+        JSON.stringify(snapshot),
+        changeSummary,
+        actor.userId,
+      ],
+    );
+    return (await getCourseVersion(tx, actor, courseId, id)) as CourseVersion;
+  });
+}
+
+export async function listCourseVersions(
+  db: SaasDb,
+  actor: Actor,
+  courseId: string,
+): Promise<CourseVersionSummary[]> {
+  await manageableCourse(db, actor, courseId);
+  const found = await db.query<{
+    id: string;
+    course_id: string;
+    version: number;
+    status: CourseVersionStatus;
+    change_summary: string;
+    created_by: string;
+    created_by_name: string;
+    created_at: Date;
+    published_by: string | null;
+    published_by_name: string | null;
+    published_at: Date | null;
+    archived_at: Date | null;
+  }>(
+    `SELECT v.id, v.course_id, v.version, v.status, v.change_summary,
+            v.created_by, cu.display_name AS created_by_name, v.created_at,
+            v.published_by, pu.display_name AS published_by_name,
+            v.published_at, v.archived_at
+       FROM saas_course_versions v
+       JOIN saas_users cu ON cu.id = v.created_by
+       LEFT JOIN saas_users pu ON pu.id = v.published_by
+      WHERE v.course_id = $1 AND v.org_id = $2
+      ORDER BY v.version DESC`,
+    [courseId, actor.orgId],
+  );
+  return found.rows.map((row) => mapCourseVersion(row) as CourseVersionSummary);
+}
+
+export async function getCourseVersion(
+  db: SaasDb,
+  actor: Actor,
+  courseId: string,
+  versionId: string,
+): Promise<CourseVersion> {
+  await manageableCourse(db, actor, courseId);
+  const found = await db.query<{
+    id: string;
+    course_id: string;
+    version: number;
+    status: CourseVersionStatus;
+    change_summary: string;
+    snapshot: CourseVersionSnapshot;
+    created_by: string;
+    created_by_name: string;
+    created_at: Date;
+    published_by: string | null;
+    published_by_name: string | null;
+    published_at: Date | null;
+    archived_at: Date | null;
+  }>(
+    `SELECT v.id, v.course_id, v.version, v.status, v.change_summary, v.snapshot,
+            v.created_by, cu.display_name AS created_by_name, v.created_at,
+            v.published_by, pu.display_name AS published_by_name,
+            v.published_at, v.archived_at
+       FROM saas_course_versions v
+       JOIN saas_users cu ON cu.id = v.created_by
+       LEFT JOIN saas_users pu ON pu.id = v.published_by
+      WHERE v.id = $1 AND v.course_id = $2 AND v.org_id = $3`,
+    [versionId, courseId, actor.orgId],
+  );
+  const row = found.rows[0];
+  if (!row) throw new SchoolError('not-found');
+  return mapCourseVersion(row) as CourseVersion;
+}
+
+export async function publishCourseVersion(
+  db: SaasDb,
+  actor: Actor,
+  courseId: string,
+  versionId: string,
+): Promise<CourseVersion> {
+  return db.transaction(async (tx) => {
+    await assertCourseEditor(tx, actor, courseId);
+    const course = await tx.query<{ id: string }>(
+      'SELECT id FROM saas_courses WHERE id = $1 AND org_id = $2 FOR UPDATE',
+      [courseId, actor.orgId],
+    );
+    if (!course.rows[0]) throw new SchoolError('not-found');
+    const version = await getCourseVersion(tx, actor, courseId, versionId);
+    if (version.status === 'published') return version;
+    if (version.status !== 'draft')
+      throw new SaasInputError('只有草稿版本可以发布');
+    await tx.query(
+      `UPDATE saas_course_versions
+          SET status = 'archived', archived_at = now()
+        WHERE course_id = $1 AND org_id = $2 AND status = 'published'`,
+      [courseId, actor.orgId],
+    );
+    await tx.query(
+      `UPDATE saas_course_versions
+          SET status = 'published', published_by = $3, published_at = now(), archived_at = NULL
+        WHERE id = $1 AND course_id = $2 AND org_id = $4`,
+      [versionId, courseId, actor.userId, actor.orgId],
+    );
+    return (await getCourseVersion(tx, actor, courseId, versionId)) as CourseVersion;
+  });
+}
+
 export async function addCourseTeamMember(
   db: SaasDb,
   actor: Actor,

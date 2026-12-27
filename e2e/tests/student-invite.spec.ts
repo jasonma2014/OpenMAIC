@@ -31,6 +31,13 @@ test('a school-issued invite opens the student account and self-signup stays clo
   await page.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));
   try {
     // University mode keeps the public student sign-up entry closed.
+    await page.goto('/');
+    await expect(page.getByText('登录后即可备课')).toBeVisible();
+    await expect(page.getByRole('link', { name: '注册教师账号' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '学生注册' })).toHaveCount(0);
+    await page.screenshot({ path: 'docs/evidence/u03-university-anonymous.png', fullPage: true });
+    const studentSignupPage = await page.request.get('/register/student');
+    expect(studentSignupPage.status()).toBe(404);
     await page.goto('/register');
     await expect(page.getByRole('button', { name: '学生注册', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '老师注册', exact: true })).toBeVisible();
@@ -151,10 +158,13 @@ test('a school-issued invite opens the student account and self-signup stays clo
     expect(rosterLink).toMatch(/\/join\//);
     await rosterPage.goto(`http://localhost:3002${rosterLink}`);
     await expect(rosterPage.getByRole('heading', { name: '设置你的登录密码' })).toBeVisible();
+    // Dev route compilation can finish after the server-rendered heading paints;
+    // let the client form hydrate before typing into its controlled input.
+    await rosterPage.waitForTimeout(800);
     await rosterPage.getByLabel('密码（至少 8 位）').fill('student-pass-1');
     await rosterPage.getByRole('button', { name: '开通并进入' }).click();
-    await rosterPage.waitForURL('http://localhost:3002/');
     await expect(rosterPage.getByRole('heading', { name: '我的课程' })).toBeVisible();
+    await expect.poll(() => new URL(rosterPage.url()).pathname).toBe('/');
     await expect(rosterPage.getByText('WEBGIS 技术与地理信息服务')).toBeVisible();
     await rosterContext.close();
   } finally {

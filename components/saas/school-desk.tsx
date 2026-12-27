@@ -11,6 +11,7 @@ import { refreshSaasSession } from '@/lib/saas/use-saas-session';
 import { generationRecordHref, PROGRESS_STATUS_KEYS, type GenerationJobStatus } from '@/lib/saas/workspace-status';
 import { useSchoolWorkspace } from './workspace-context';
 import { SchoolLibrary } from './school-library';
+import { CourseVersions } from './course-versions';
 import { RosterImport } from './roster-import';
 import { AuditTrail } from './audit-trail';
 import { CourseKnowledge } from './course-knowledge';
@@ -166,7 +167,12 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
         </section>
       ) : null}
 
-      {view === 'library' ? <SchoolLibrary classes={manageableClasses} /> : null}
+      {view === 'library' ? (
+        <>
+          <SchoolLibrary classes={manageableClasses} />
+          <CourseVersions />
+        </>
+      ) : null}
 
       {view === 'settings' && desk.kind === 'teacher' ? (
         <form
