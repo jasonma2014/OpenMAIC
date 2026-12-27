@@ -1,6 +1,6 @@
-# 知序单机测试站与发布设计
+# 知序测试站发布与回滚
 
-对应 [U12 部署、恢复与运维交付](../../docs/university-platform-roadmap.md)。适用于腾讯云轻量、CVM 和阿里云 ECS 上的 Ubuntu、systemd、Nginx 与独立 PostgreSQL。下文第一节是现有部署方式，后续流水线是设计，尚未启用自动发布。
+对应 [U12 部署、恢复与运维交付](../../docs/university-platform-roadmap.md)。适用于腾讯云轻量、CVM 和阿里云 ECS 上的 Ubuntu、systemd、Nginx 与独立 PostgreSQL。当前自动发布目标仅为腾讯云新加坡测试站。
 
 ## 学校账号直接登录
 
@@ -13,23 +13,31 @@
 
 入口只公开登录页、必要静态资源、登录与状态接口及脱敏模型目录。生成和其他业务请求由 Nginx 内部请求验证会话，再由应用处理具体权限。接口验证会增加一次查库。禁止匿名注册，新增教师由维护人员在受控环境办理。该配置不用于需要匿名支付回调或学生公开注册的环境。
 
-## 下一步的 CI/CD 设计
+## 发布测试站
 
-目标是同一提交只构建一次。GitHub Actions 负责验证和生成制品，腾讯云和阿里云使用相同的发布脚本。云厂商差异放在环境与主机初始化中。
+推送到 main 后，在 [Zhixu staging](../../.github/workflows/staging.yml) 查看 test、build、publish。可在 Actions 页面选择该流程、Run workflow 和 main 来重新构建当前版本。Cloudflare Containers 仅供手动操作，不能占用当前域名。正式环境未配置。
 
-| 触发条件 | 检查和动作 | 失败处理 |
-| --- | --- | --- |
-| PR | 沿用 CI，冻结锁文件安装，检查类型、单测、Linux 构建。配置变更单独做 nginx -t 与登录回归 | 阻止合并 |
-| main CI 成功 | 仅可信分支触发 staging。按 commit SHA 归档 standalone、static、public、执行器、必要的原生依赖及迁移文件，校验 SHA256 | 保留当前版本 |
-| 手动选定已通过的 SHA | production 环境要求审批，复用已验收的制品，禁止重新构建 | 拒绝未验收版本 |
-| 仅配置变化 | 分发允许清单里的配置，预检并备份，仅重载受影响的服务 | 还原配置再重载 |
-| 手动回滚 | 选择上一个通过验证的 SHA，按相同健康检查切回 | 保留日志和备份，停止继续发布 |
+1. GitHub 托管的 Ubuntu 24.04 运行器分别执行完整根单测、冻结锁文件的 Node 22 Linux 构建。构建内容为 standalone、静态文件、public、执行器和运行依赖。构建产物保留 3 天，公开仓库严禁打包凭据。
+2. 两项都通过才允许进入 staging 环境。原有 CI、Storage PostgreSQL Contract 仍独立运行，查看其他测试报告时须区分工作流。发布串行执行，旧提交进入发布前检查 main 最新 SHA，过期则跳过。
+3. 专用 SSH 账号只能把版本传给服务器预装的脚本。服务器校验 SHA256，再以非特权用户解包。等待在途备课最多约 5 分钟，仍忙时保留旧版，稍后手动重跑。发布前执行 /usr/local/sbin/zhixu-backup。保持数据目录和数据库独立，禁止在包中写入 .env。
+4. 应用和执行器会短暂停机，app 链接指向新目录。校验 TLS、登录、匿名访问拦截、既有样课、退出及服务状态。如果服务器检查失败，切回原目录并重新检查。GitHub 另从公网访问登录页，该步骤失败时先排查网络，再判断是否需要手动回滚。
+5. 默认保留 5 个最近版本和在用的回滚版本。备份按天写入，不能用于逐次恢复。应用首次访问会按项目已有逻辑初始化表。结构变更须兼容前一版本，不自动覆盖数据库。破坏性迁移另行安排。
 
-### 部署作业
+## 维护人员操作
 
-- 首次接入先对齐仓库与线上版本，确认现有未提交功能已审核合并。先用独立环境从零演练。当前服务器使用 /srv/zhixu/app，首次改用版本目录时保留完整旧目录并在维护窗口切换。
-- 各 GitHub Environment 独立配置主机、端口、用户名、固定 SSH 主机指纹和站点地址。使用独立受限部署账号及专用密钥，只允许运行服务器预装的发布命令。禁用来自 PR 的密钥访问。数据库、模型密钥和执行器密钥仅保存在服务器。制品排除 .env、上传数据与用户文件。
-- 构建机匹配目标 Linux 架构与 Node 22，缓存 pnpm store。检查 sharp、canvas 及工作区包是否能加载。优先通过 SSH 上传压缩包至暂存目录，跨境下载不稳定时使用同区域私有 COS 或 OSS。不要在 2 核 4 GB 测试机上做全量构建。
-- 每个环境串行发布，部署过程中禁止取消。服务器加锁，校验制品，解压至 /srv/zhixu/releases/提交号。数据目录独立挂载。健康检查必须验证真实的 SaaS 会话行为。先停止接收新任务并等待在途任务结束，超时推迟发布。
-- 迁移前备份并验证可读性。自动部署只允许向后兼容的增量迁移，涉及删列、删表的步骤单独审批。原子替换 current 符号链接，重启应用和执行器。依次检查本机健康、HTTPS、匿名拒绝、专用测试账号登录、既有课程读取及执行器心跳。
-- 失败时切回前一版本并重启，复测后记录失败步骤。禁止自动覆盖数据库。保留最近五个成功版本，日志记录提交、耗时、验证结果与回滚版本。上线前补齐异机备份和一次实际回滚演练。
+在测试机执行以下命令。手动回滚会交换当前版本与上一个版本，重复执行会再次切换。
+
+```bash
+readlink -f /srv/zhixu/app
+readlink -f /srv/zhixu/previous
+systemctl is-active zhixu zhixu-worker
+sudo /usr/local/sbin/zhixu-smoke
+# 确认需要回滚后执行
+sudo /usr/local/sbin/zhixu-release --rollback
+```
+
+- GitHub 环境 staging 的部署分支只允许 main。变量为 DEPLOY_HOST、DEPLOY_PORT、DEPLOY_USER、SITE_URL。环境密钥为 DEPLOY_SSH_KEY、DEPLOY_KNOWN_HOSTS。更换主机时从云控制台核对主机公钥。不要使用个人维护密钥。
+- 部署账号 zhixu-deploy 不加入应用组。authorized_keys 由 root 管理，使用 restrict 和固定命令 /usr/bin/sudo -n /usr/local/sbin/zhixu-release。sudoers 只允许无参数执行此脚本。不得开放交互式 shell、转发或通用 sudo。
+- release.sh 和 smoke.py 是受信任的主机脚本，修改后由管理员检查并安装到 /usr/local/sbin/zhixu-release 和 /usr/local/sbin/zhixu-smoke，属主 root，权限 0755。不能从发布包自动更新 sudo 脚本。应用密钥仍由 systemd 加载。
+- /etc/zhixu-smoke.json 仅 root 可读（0600），字段为 host、stage 和 login（email、password）。修改测试密码或删除验收课程前必须同步更新并试跑检查。检查不会生成课件或调用模型。
+- 迁往阿里云需先配置等价的 Ubuntu 主机、Node、Nginx、systemd、PostgreSQL、备份脚本、账号和目录权限，迁移数据，建立单独的 GitHub 环境及部署密钥，再用相同工作流验证。不要让测试环境直接指向生产库。

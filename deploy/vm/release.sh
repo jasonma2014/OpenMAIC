@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install root-owned in /usr/local/sbin. Forced SSH command accepts SHA + digest and archive on stdin.
 set -euo pipefail
-export PATH=/usr/local/bin:/usr/bin:/bin
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/bin
 umask 027
 cd /srv/zhixu
 exec 9>/run/lock/zhixu-release.lock
@@ -61,18 +61,20 @@ link() {
   ln -s "$1" ".$2-$$"
   mv -Tf ".$2-$$" "$2"
 }
-verify() {
+start_and_check() {
+  systemctl start zhixu &&
   curl --max-time 10 --retry 8 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:3000/login -o /dev/null &&
     /usr/local/sbin/zhixu-smoke &&
+    systemctl start zhixu-worker &&
+    sleep 2 &&
     systemctl is-active --quiet zhixu && systemctl is-active --quiet zhixu-worker
 }
 recover() {
   trap - ERR HUP INT TERM
   echo "Release failed, restoring previous services" >&2
   if [[ -d $old && -L app ]] || [[ ! -e app ]]; then link "$old" app; fi
-  systemctl restart zhixu
-  systemctl restart zhixu-worker
-  verify || echo 'Rollback requires operator attention' >&2
+  systemctl stop zhixu-worker zhixu
+  start_and_check || echo 'Rollback requires operator attention' >&2
   exit 1
 }
 trap recover ERR HUP INT TERM
@@ -81,9 +83,7 @@ idle
 systemctl stop zhixu
 if [[ ! -L app ]]; then mv app "$old"; fi
 link "$target" app
-systemctl start zhixu
-systemctl start zhixu-worker
-verify || recover
+start_and_check || recover
 link "$old" previous
 trap - ERR HUP INT TERM
 echo "Active $(basename "$target")"

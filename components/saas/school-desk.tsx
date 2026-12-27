@@ -218,12 +218,13 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
         </p>
       ) : null}
 
+      {view === 'knowledge' && desk.orgId ? <CourseKnowledge key={desk.orgId} /> : null}
+
       {isAdmin ? (
         <div className="space-y-4">
           {view === 'wallet' && desk.orgId ? (
             <SchoolWallet key={desk.orgId} orgId={desk.orgId} />
           ) : null}
-          {view === 'knowledge' && desk.orgId ? <CourseKnowledge /> : null}
           {view === 'members' ? (
             <>
               <RosterImport onImported={() => void reload()} />

@@ -54,7 +54,7 @@ async function post(data: Record<string, unknown>) {
  * never be mistaken for a reviewed one.
  */
 export function CourseKnowledge() {
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [courses, setCourses] = useState<Course[] | null>(null);
   const [courseId, setCourseId] = useState('');
   const [points, setPoints] = useState<Point[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
@@ -78,14 +78,18 @@ export function CourseKnowledge() {
   const [extractNote, setExtractNote] = useState('');
 
   useEffect(() => {
+    let active = true;
     void (async () => {
       try {
         const body = await post({ action: 'course-list' });
-        setCourses((body.courses as Course[]) ?? []);
+        if (active) setCourses((body.courses as Course[]) ?? []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : '读取课程失败');
+        if (active) setError(err instanceof Error ? err.message : '读取课程失败');
       }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const load = useCallback(async (id: string) => {
@@ -159,6 +163,26 @@ export function CourseKnowledge() {
     question: 'rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700',
     ideological: 'rounded-full bg-teal-50 px-2 py-0.5 text-xs text-teal-700',
   } as const;
+
+  if (!courses) {
+    return error ? (
+      <p role="alert" className="text-sm text-destructive">
+        {error}
+      </p>
+    ) : (
+      <p role="status" className="text-sm text-muted-foreground">
+        正在读取课程…
+      </p>
+    );
+  }
+
+  if (!courses.length) {
+    return (
+      <p role="status" className="rounded-xl border border-dashed p-4 text-muted-foreground">
+        暂无可编辑的课程。请联系课程负责人或学校管理员，将你加入课程教学团队。
+      </p>
+    );
+  }
 
   return (
     <section className="space-y-4 rounded-xl border p-4">

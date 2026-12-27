@@ -98,6 +98,47 @@ test('school workspace sidebar separates teaching from administration', async ({
   await expect(opener).toBeFocused();
   await page.screenshot({ path: '/tmp/mingke-home-mobile.png', fullPage: true });
 });
+test('teachers can open the graph for a course on their teaching team', async ({ page }) => {
+  const teacher = {
+    ...admin,
+    role: 'teacher',
+    orgs: [{ ...admin.orgs[0], role: 'teacher' }],
+    members: [],
+    joinCode: null,
+  };
+  await page.route('**/api/saas/session', (route) => route.fulfill({ json: teacher }));
+  await page.route('**/api/saas/school', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: teacher });
+    const { action, courseId } = route.request().postDataJSON();
+    if (action === 'course-list') {
+      return route.fulfill({ json: { courses: [{ id: 'surface', title: '材料表面与界面' }] } });
+    }
+    if (action === 'knowledge-list' && courseId === 'surface') {
+      return route.fulfill({ json: { points: [], edges: [] } });
+    }
+    return route.fulfill({ status: 403 });
+  });
+  await page.goto('/school/knowledge');
+  const graph = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/saas/school') &&
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON().action === 'knowledge-list',
+  );
+  await page.getByLabel('选择要编辑的课程').selectOption({ label: '材料表面与界面' });
+  expect((await graph).ok()).toBe(true);
+  await expect(page.getByLabel('知识点名称')).toBeVisible();
+  await expect(page.getByText('从资料抽取知识点（AI）')).toBeVisible();
+  await expect(page.getByRole('link', { name: '学校钱包' })).toHaveCount(0);
+
+  await page.route('**/api/saas/school', (route) =>
+    route.fulfill({ json: route.request().method() === 'GET' ? teacher : { courses: [] } }),
+  );
+  await page.reload();
+  await expect(page.getByText(/暂无可编辑的课程/)).toBeVisible();
+  await expect(page.getByLabel('选择要编辑的课程')).toHaveCount(0);
+});
+
 test('students cannot see management menus or open the wallet page', async ({ page }) => {
   const student = {
     ...admin,
@@ -114,6 +155,9 @@ test('students cannot see management menus or open the wallet page', async ({ pa
   await expect(page.getByRole('link', { name: '学校钱包', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '成员管理', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '添加测试额度' })).toHaveCount(0);
+  await page.goto('/school/knowledge');
+  await expect(page.getByText('你没有此页面的管理权限')).toBeVisible();
+  await expect(page.getByLabel('选择要编辑的课程')).toHaveCount(0);
 });
 test('anonymous visitors are guided to sign in and never see the lesson form', async ({
   page,
