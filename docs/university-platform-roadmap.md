@@ -630,6 +630,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ## 8. 变更与验证日志
 
+- 2026-12-27 U12 远程复验 17355e8f。[CI 六项通过](https://github.com/jasonma2014/OpenMAIC/actions/runs/52092075302)，ESLint 零警告，常规单测 10837 项通过、278 项条件跳过，常规浏览器 74 项通过、9 项条件跳过。专项覆盖见下条，不能与常规通过数直接相加。[PostgreSQL 专项](https://github.com/jasonma2014/OpenMAIC/actions/runs/52092075280)存储 1314 项通过、7 项条件跳过，应用 31 项通过。[腾讯云测试环境发布](https://github.com/jasonma2014/OpenMAIC/actions/runs/52092075257)成功，现场核对版本、双服务、HTTPS、权限、登录与已保存课程通过。
+
 - 2026-12-27 U12 本地专项复验。按 a46035ca 常规任务跳过的 283 项统计，直接通过 277 项（PostgreSQL 208、MinIO 3、浏览器渲染 58、FFmpeg 2、SearXNG 1、迁移 5），含原有专项 CI 重复覆盖。PGlite 单连接不支持另 4 项多会话并发，已在 PostgreSQL 执行同一组合约，不重复计数。阿里云 DocMind 的 PDF、视频 2 项缺凭据未跑。隔离库 Chromium 学校 7 项、高校 2 项均通过，不代表真实付费服务验收。U12 仍进行中。
 
 - 2026-12-27 U12 最终复验 a46035ca。[CI](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155881) 六项成功，主项目及四个包合计 10832 项单测通过、283 项条件跳过。学校端浏览器 8 项通过、9 项条件跳过，设备本地 66 项通过，无重试失败。ESLint 0 错误、19 条警告。[独立 PostgreSQL 检查](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155862) 和 [腾讯云发布](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155796) 成功。主机版本一致，双服务正常，HTTPS、鉴权、登录与样课回读通过。测试发布仍独立于综合 CI，未执行生产部署。
