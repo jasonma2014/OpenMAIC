@@ -1,3 +1,4 @@
+import { clickScaledFrame } from '../fixtures/scaled-frame';
 import { test, expect } from '../fixtures/base';
 import { ClassroomPage } from '../pages/classroom.page';
 import { createSettingsStorage } from '../fixtures/test-data/settings';
@@ -217,9 +218,9 @@ test.describe('#619 interactive iframe keep-alive', () => {
     // Initial render. Build in-iframe state that only survives a true keep-alive.
     await expect(iframeEl).toBeVisible({ timeout: 15_000 });
     await expect(count).toHaveText('0');
-    await frame.locator('#inc').click();
-    await frame.locator('#inc').click();
-    await frame.locator('#inc').click();
+    await clickScaledFrame(iframeEl, '#inc');
+    await clickScaledFrame(iframeEl, '#inc');
+    await clickScaledFrame(iframeEl, '#inc');
     await expect(count).toHaveText('3');
     await page.screenshot({ path: `${SHOTS}/01-interactive-counter-3.png`, fullPage: true });
 

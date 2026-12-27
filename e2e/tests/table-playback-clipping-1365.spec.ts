@@ -32,6 +32,14 @@ async function seedTableClassroom(page: Page) {
 
   await page.goto('/', { waitUntil: 'networkidle' });
 
+  // Opening an absent database creates a blank schema before Dexie can initialize it.
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await indexedDB.databases()).some(({ name }) => name === 'MAIC-Database'),
+      ),
+    )
+    .toBe(true);
   await page.evaluate(
     ({ stageId, finalRowText, rowTexts, theme, geometry }) =>
       new Promise<void>((resolve, reject) => {

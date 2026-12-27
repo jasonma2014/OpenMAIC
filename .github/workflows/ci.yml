@@ -239,7 +239,8 @@ jobs:
 
   e2e:
     name: E2E Tests (${{ matrix.suite }})
-    runs-on: ubuntu-latest
+    # The locked Playwright version has no Ubuntu 26.04 browser build.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -267,16 +268,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-24.04-playwright-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Browser tarball only. `install-deps` talks to Ubuntu apt; on this
       # runner fleet that mirror has sat through the whole 15-minute job
-      # budget. ubuntu-latest already ships the libraries Chromium needs.
+      # budget. ubuntu-24.04 already ships the libraries Chromium needs.
       # Fall back to the installed Chrome if the CDN is unavailable.
       - name: Install Playwright Chromium
         run: |
           set -euo pipefail
-          if ! timeout -k 10 120 pnpm exec playwright install chromium; then
+          if ! timeout -k 10 120 pnpm exec playwright install chromium --only-shell; then
             # Keep the browser tests enabled when the Playwright CDN is unavailable.
             chrome=$(command -v google-chrome)
             "$chrome" --version

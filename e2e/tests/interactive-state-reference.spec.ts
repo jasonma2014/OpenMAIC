@@ -1,3 +1,4 @@
+import { clickScaledFrame } from '../fixtures/scaled-frame';
 import { expect, test } from '../fixtures/base';
 import { ClassroomPage } from '../pages/classroom.page';
 import { TEST_STAGE_ID, SCENE_ID, IFRAME_TITLE, seedDatabase } from '../fixtures/interactive-state';
@@ -36,7 +37,9 @@ test('actual classroom component reference samples declared area state on send w
   await classroom.waitForLoaded();
   const frame = page.frameLocator(`iframe[title="${IFRAME_TITLE}"]`);
   await expect(frame.locator('#value')).toBeVisible({ timeout: 30000 });
-  await frame.locator('#pause').check();
+  const iframe = page.locator(`iframe[title="${IFRAME_TITLE}"]`);
+  await clickScaledFrame(iframe, '#pause');
+  await expect(frame.locator('#pause')).toBeChecked();
   await frame.locator('#value').press('End');
   const before = await frame.locator('script[data-maic-observation]').textContent();
 
@@ -47,25 +50,7 @@ test('actual classroom component reference samples declared area state on send w
   await expect(referenceButton).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('slide-element-reference-pill')).toBeHidden();
 
-  const iframe = page.locator(`iframe[title="${IFRAME_TITLE}"]`);
-  const [iframeBox, logical, targetRect] = await Promise.all([
-    iframe.boundingBox(),
-    iframe.evaluate((element) => ({
-      width: (element as HTMLIFrameElement).clientWidth,
-      height: (element as HTMLIFrameElement).clientHeight,
-    })),
-    frame.locator('#result').evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-    }),
-  ]);
-  expect(iframeBox).not.toBeNull();
-  const scaleX = iframeBox!.width / logical.width;
-  const scaleY = iframeBox!.height / logical.height;
-  await page.mouse.click(
-    iframeBox!.x + (targetRect.left + targetRect.width / 2) * scaleX,
-    iframeBox!.y + (targetRect.top + targetRect.height / 2) * scaleY,
-  );
+  await clickScaledFrame(iframe, '#result');
 
   const pill = page.getByTestId('slide-element-reference-pill');
   await expect(pill).toBeVisible();
