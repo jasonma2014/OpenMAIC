@@ -216,7 +216,12 @@ export async function addCourseChapter(
 
 export async function listCourseChapters(db: SaasDb, actor: Actor, courseId: string) {
   await manageableCourse(db, actor, courseId);
-  const found = await db.query<{ id: string; course_id: string; title: string; order_index: number }>(
+  const found = await db.query<{
+    id: string;
+    course_id: string;
+    title: string;
+    order_index: number;
+  }>(
     'SELECT id, course_id, title, order_index FROM saas_course_chapters WHERE course_id = $1 ORDER BY order_index, id',
     [courseId],
   );
@@ -420,15 +425,7 @@ export async function createCourseVersion(
       `INSERT INTO saas_course_versions
          (id, org_id, course_id, version, status, snapshot, change_summary, created_by)
        VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, $6, $7)`,
-      [
-        id,
-        actor.orgId,
-        courseId,
-        version,
-        JSON.stringify(snapshot),
-        changeSummary,
-        actor.userId,
-      ],
+      [id, actor.orgId, courseId, version, JSON.stringify(snapshot), changeSummary, actor.userId],
     );
     return (await getCourseVersion(tx, actor, courseId, id)) as CourseVersion;
   });
@@ -520,8 +517,7 @@ export async function publishCourseVersion(
     if (!course.rows[0]) throw new SchoolError('not-found');
     const version = await getCourseVersion(tx, actor, courseId, versionId);
     if (version.status === 'published') return version;
-    if (version.status !== 'draft')
-      throw new SaasInputError('只有草稿版本可以发布');
+    if (version.status !== 'draft') throw new SaasInputError('只有草稿版本可以发布');
     await tx.query(
       `UPDATE saas_course_versions
           SET status = 'archived', archived_at = now()
@@ -566,11 +562,13 @@ export async function createOffering(
   actor: Actor,
   input: { courseId: unknown; classGroupId: unknown; termId?: unknown },
 ) {
-  if (typeof input.courseId !== 'string' || !input.courseId)
-    throw new SaasInputError('请选择课程');
+  if (typeof input.courseId !== 'string' || !input.courseId) throw new SaasInputError('请选择课程');
   if (typeof input.classGroupId !== 'string' || !input.classGroupId)
     throw new SaasInputError('请选择教学班');
-  const termId = input.termId === undefined || input.termId === null || input.termId === '' ? null : input.termId;
+  const termId =
+    input.termId === undefined || input.termId === null || input.termId === ''
+      ? null
+      : input.termId;
   if (termId !== null && typeof termId !== 'string') throw new SaasInputError('请选择学期');
   await assertCourseEditor(db, actor, input.courseId);
   const group = await manageableClass(db, actor.userId, actor.orgId, input.classGroupId);
@@ -589,7 +587,11 @@ export async function createOffering(
       [id, actor.orgId, input.courseId, group.id, termId],
     );
   } catch (error) {
-    if (typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505')
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: string }).code === '23505'
+    )
       throw new SaasConflictError('这个教学班已经开过这门课');
     throw error;
   }

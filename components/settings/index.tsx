@@ -896,44 +896,44 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             ) : null}
             {!platformManaged && (
               <>
-            <button
-              onClick={() => setActiveSection('token-plan')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                shownSection === 'token-plan'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <CreditCard className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.tokenPlan.nav')}</span>
-            </button>
+                <button
+                  onClick={() => setActiveSection('token-plan')}
+                  className={cn(
+                    'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
+                    shownSection === 'token-plan'
+                      ? 'bg-primary/10 text-primary font-medium'
+                      : 'hover:bg-muted',
+                  )}
+                >
+                  <CreditCard className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t('settings.tokenPlan.nav')}</span>
+                </button>
 
-            <button
-              onClick={() => setActiveSection('model-services')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                shownSection === 'model-services'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <Boxes className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.modelServices.nav')}</span>
-            </button>
+                <button
+                  onClick={() => setActiveSection('model-services')}
+                  className={cn(
+                    'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
+                    shownSection === 'model-services'
+                      ? 'bg-primary/10 text-primary font-medium'
+                      : 'hover:bg-muted',
+                  )}
+                >
+                  <Boxes className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t('settings.modelServices.nav')}</span>
+                </button>
 
-            <button
-              onClick={() => setActiveSection('course-models')}
-              className={cn(
-                'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
-                shownSection === 'course-models'
-                  ? 'bg-primary/10 text-primary font-medium'
-                  : 'hover:bg-muted',
-              )}
-            >
-              <GraduationCap className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('settings.courseModels.nav')}</span>
-            </button>
+                <button
+                  onClick={() => setActiveSection('course-models')}
+                  className={cn(
+                    'w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors text-left min-w-0',
+                    shownSection === 'course-models'
+                      ? 'bg-primary/10 text-primary font-medium'
+                      : 'hover:bg-muted',
+                  )}
+                >
+                  <GraduationCap className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t('settings.courseModels.nav')}</span>
+                </button>
               </>
             )}
 

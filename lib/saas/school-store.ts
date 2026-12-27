@@ -185,7 +185,14 @@ export function schoolRepository(db: SaasDb): SchoolRepository {
       await db.query(
         `INSERT INTO saas_course_codes (code, org_id, class_group_id, stage_id, title, offering_id)
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [course.code, course.orgId, course.classGroupId, course.stageId, course.title, course.offeringId ?? null],
+        [
+          course.code,
+          course.orgId,
+          course.classGroupId,
+          course.stageId,
+          course.title,
+          course.offeringId ?? null,
+        ],
       );
     },
     async findCourseByCode(code) {

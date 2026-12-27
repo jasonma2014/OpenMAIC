@@ -27,7 +27,8 @@ function describeDetail(event: AuditEvent): string {
     );
   if (event.action === 'answer.review')
     parts.push(event.detail.correct === true ? '判为正确' : '判为错误');
-  if (event.action === 'seat.set') parts.push(event.detail.isTest === true ? '标记为测试' : '取消测试标记');
+  if (event.action === 'seat.set')
+    parts.push(event.detail.isTest === true ? '标记为测试' : '取消测试标记');
   return parts.join(' · ');
 }
 
@@ -64,7 +65,9 @@ export function AuditTrail() {
           {error}
         </p>
       ) : null}
-      {events === null && !error ? <p className="text-sm text-muted-foreground">正在读取…</p> : null}
+      {events === null && !error ? (
+        <p className="text-sm text-muted-foreground">正在读取…</p>
+      ) : null}
       {events?.length === 0 ? (
         <p className="text-sm text-muted-foreground">还没有操作记录。</p>
       ) : null}

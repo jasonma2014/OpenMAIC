@@ -40,9 +40,7 @@ describe('classroom facts per persistence backend', () => {
 
   it('asks the ownership/publication sidecar only where it exists', () => {
     for (const backend of BACKENDS) {
-      expect(asksOwnershipSidecar(backend.serverBacked), backend.name).toBe(
-        backend.serverBacked,
-      );
+      expect(asksOwnershipSidecar(backend.serverBacked), backend.name).toBe(backend.serverBacked);
     }
   });
 });

@@ -2,7 +2,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ensureSaasSchema, type SaasDb } from '@/lib/saas/accounts';
 import { schoolRepository } from '@/lib/saas/school-store';
-import { registerEmailAccount, createSchool, createClassGroup, SchoolError } from '@/lib/saas/school';
+import {
+  registerEmailAccount,
+  createSchool,
+  createClassGroup,
+  SchoolError,
+} from '@/lib/saas/school';
 import { createCourse, createOffering } from '@/lib/saas/courses';
 import { importStudentRoster } from '@/lib/saas/roster';
 import { acceptStudentInvite } from '@/lib/saas/invites';
@@ -49,10 +54,10 @@ beforeAll(async () => {
     name: '外院老师',
     kind: 'teacher',
   });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')", [
-    org.id,
-    other.id,
-  ]);
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')",
+    [org.id, other.id],
+  );
   outsider = { userId: other.id, orgId: org.id, role: 'teacher' };
   const group = await createClassGroup({
     schools,
@@ -67,7 +72,8 @@ beforeAll(async () => {
     subject: '地理信息',
     chapters: ['空间数据基础'],
   });
-  offeringId = (await createOffering(db, admin, { courseId: course.id, classGroupId: group.id })).id;
+  offeringId = (await createOffering(db, admin, { courseId: course.id, classGroupId: group.id }))
+    .id;
 });
 afterAll(() => database.close());
 
@@ -84,16 +90,9 @@ const origin = async (email: string) => {
 it('opens one account per roster line and marks the enrollment as imported', async () => {
   const report = await importStudentRoster(db, admin, {
     offeringId,
-    csv: [
-      'email,name',
-      'a@roster.test,张三',
-      'b@roster.test,李四',
-    ].join('\n'),
+    csv: ['email,name', 'a@roster.test,张三', 'b@roster.test,李四'].join('\n'),
   });
-  expect(report.created.map((row) => row.email).sort()).toEqual([
-    'a@roster.test',
-    'b@roster.test',
-  ]);
+  expect(report.created.map((row) => row.email).sort()).toEqual(['a@roster.test', 'b@roster.test']);
   expect(report.created.every((row) => row.token.length > 20)).toBe(true);
   expect(report.errors).toEqual([]);
   expect(await origin('a@roster.test')).toEqual({
@@ -139,10 +138,10 @@ it('skips an email that already has an account and never resets its password', a
     name: '老同学',
     kind: 'student',
   });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')", [
-    admin.orgId,
-    existing.id,
-  ]);
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')",
+    [admin.orgId, existing.id],
+  );
   const report = await importStudentRoster(db, admin, {
     offeringId,
     csv: 'existing@roster.test,老同学',
@@ -160,7 +159,9 @@ it('refuses a roster from anyone who does not manage the course', async () => {
   await expect(
     importStudentRoster(db, outsider, { offeringId, csv: 'sneaky@roster.test,插班生' }),
   ).rejects.toBeInstanceOf(SchoolError);
-  const found = await db.query('SELECT id FROM saas_users WHERE email = $1', ['sneaky@roster.test']);
+  const found = await db.query('SELECT id FROM saas_users WHERE email = $1', [
+    'sneaky@roster.test',
+  ]);
   expect(found.rows).toHaveLength(0);
 });
 
@@ -168,9 +169,7 @@ it('caps a single import so one paste cannot open an unbounded number of account
   const csv = Array.from({ length: 201 }, (_, index) => `bulk-${index}@roster.test,批量`).join(
     '\n',
   );
-  await expect(importStudentRoster(db, admin, { offeringId, csv })).rejects.toThrow(
-    /一次最多导入/,
-  );
+  await expect(importStudentRoster(db, admin, { offeringId, csv })).rejects.toThrow(/一次最多导入/);
 });
 
 it('refuses an enrollment source outside the known set', async () => {

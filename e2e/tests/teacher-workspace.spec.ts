@@ -12,15 +12,29 @@ const admin = {
   joinCode: 'JOIN1234',
   orgs: [{ orgId: 'org-1', orgName: '知序演示学校', role: 'org_admin' }],
   pending: [],
-  classes: [{ id: 'class-1', name: '材料 25 级 1 班', adminUserId: 'teacher-1', adminName: '王老师' }],
-  members: [{ userId: 'teacher-1', name: '王老师', email: 'teacher@school.test', role: 'org_admin' }],
-  requests: [{ id: 'req-1', userId: 'u-2', name: '李老师', email: 'li@school.test', role: 'teacher', createdAt: 1 }],
+  classes: [
+    { id: 'class-1', name: '材料 25 级 1 班', adminUserId: 'teacher-1', adminName: '王老师' },
+  ],
+  members: [
+    { userId: 'teacher-1', name: '王老师', email: 'teacher@school.test', role: 'org_admin' },
+  ],
+  requests: [
+    {
+      id: 'req-1',
+      userId: 'u-2',
+      name: '李老师',
+      email: 'li@school.test',
+      role: 'teacher',
+      createdAt: 1,
+    },
+  ],
   generations: [
     { stageId: 'job-running', title: '材料表面与界面', status: 'running' },
     { stageId: 'job-done', title: '晶体缺陷与扩散', status: 'succeeded' },
     {
       stageId: 'job-failed',
-      title: '超长课程标题：以材料表面与界面为例，从表面能、润湿行为到硬质镀膜剥落案例的完整课堂设计',
+      title:
+        '超长课程标题：以材料表面与界面为例，从表面能、润湿行为到硬质镀膜剥落案例的完整课堂设计',
       status: 'failed',
     },
     { stageId: 'job-done-2', title: '金属的塑性变形', status: 'succeeded' },
@@ -55,7 +69,8 @@ test('teacher home focuses on preparation and keeps progress and library in the 
   await expect(page.getByText('第六节课不应出现在最近五位')).toHaveCount(0);
   await expect(page.getByText('生成中').first()).toBeVisible();
   await expect(page.getByText('失败').first()).toBeVisible();
-  const longTitle = '超长课程标题：以材料表面与界面为例，从表面能、润湿行为到硬质镀膜剥落案例的完整课堂设计';
+  const longTitle =
+    '超长课程标题：以材料表面与界面为例，从表面能、润湿行为到硬质镀膜剥落案例的完整课堂设计';
   await expect(nav.getByRole('link', { name: longTitle })).toHaveAttribute('title', longTitle);
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.getByText('怎么生成一节课')).toHaveCount(0);
@@ -153,7 +168,14 @@ test('opening a failed record only reads progress and retries after an explicit 
     await route.fulfill({
       json: {
         job: retried
-          ? { ...failedJob, status: 'running', step: 'generating_scenes', progress: 45, attempts: 4, error: undefined }
+          ? {
+              ...failedJob,
+              status: 'running',
+              step: 'generating_scenes',
+              progress: 45,
+              attempts: 4,
+              error: undefined,
+            }
           : failedJob,
       },
     });

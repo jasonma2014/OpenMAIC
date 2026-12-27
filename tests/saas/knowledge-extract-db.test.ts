@@ -29,9 +29,22 @@ beforeAll(async () => {
     name: '管理员',
     kind: 'teacher',
   });
-  const org = await createSchool({ schools, userId: admin.id, orgName: '抽取学校', now: Date.now(), signupCredit: 0 });
+  const org = await createSchool({
+    schools,
+    userId: admin.id,
+    orgName: '抽取学校',
+    now: Date.now(),
+    signupCredit: 0,
+  });
   teacher = { userId: admin.id, orgId: org.id, role: 'teacher' };
-  courseId = (await createCourse(db, teacher, { title: 'WEBGIS', grade: '本科', subject: '地理', chapters: ['一'] })).id;
+  courseId = (
+    await createCourse(db, teacher, {
+      title: 'WEBGIS',
+      grade: '本科',
+      subject: '地理',
+      chapters: ['一'],
+    })
+  ).id;
 });
 afterAll(() => database.close());
 
@@ -58,7 +71,9 @@ it('writes candidates as drafts and links their relation', async () => {
   const points = await listKnowledgePoints(db, teacher, courseId);
   expect(points.map((p) => p.title)).toEqual(['坐标系', '投影']);
   expect(points.every((p) => p.status === 'draft')).toBe(true);
-  expect((await listKnowledgeEdges(db, teacher, courseId)).map((e) => e.kind)).toEqual(['prerequisite']);
+  expect((await listKnowledgeEdges(db, teacher, courseId)).map((e) => e.kind)).toEqual([
+    'prerequisite',
+  ]);
 });
 
 it('adds nothing the second time and never approves anything', async () => {
@@ -68,7 +83,9 @@ it('adds nothing the second time and never approves anything', async () => {
     generate: async () => reply,
   });
   expect(again).toEqual({ created: 0, edges: 0, skipped: 2 });
-  expect((await listKnowledgePoints(db, teacher, courseId)).every((p) => p.status === 'draft')).toBe(true);
+  expect(
+    (await listKnowledgePoints(db, teacher, courseId)).every((p) => p.status === 'draft'),
+  ).toBe(true);
 });
 
 it('refuses thin input and students', async () => {
@@ -76,10 +93,14 @@ it('refuses thin input and students', async () => {
     extractKnowledgePoints(db, teacher, { courseId, text: '太短', generate: async () => reply }),
   ).rejects.toThrow(/至少/);
   await expect(
-    extractKnowledgePoints(db, { userId: 'x', orgId: teacher.orgId, role: 'student' }, {
-      courseId,
-      text: '这一段资料介绍坐标系与地图投影的关系，用来测试抽取。',
-      generate: async () => reply,
-    }),
+    extractKnowledgePoints(
+      db,
+      { userId: 'x', orgId: teacher.orgId, role: 'student' },
+      {
+        courseId,
+        text: '这一段资料介绍坐标系与地图投影的关系，用来测试抽取。',
+        generate: async () => reply,
+      },
+    ),
   ).rejects.toBeInstanceOf(SchoolError);
 });

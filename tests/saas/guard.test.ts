@@ -96,9 +96,8 @@ describe('generate-classroom under SaaS', () => {
   it('blocks signed-out, student, and empty-wallet callers on both generation endpoints', async () => {
     vi.stubEnv('OPENMAIC_SAAS_ENABLED', 'true');
     const { POST: generateClassroom } = await import('@/app/api/generate-classroom/route');
-    const { GET: readProgress, POST: startLesson } = await import(
-      '@/app/api/saas/lessons/[id]/generation/route'
-    );
+    const { GET: readProgress, POST: startLesson } =
+      await import('@/app/api/saas/lessons/[id]/generation/route');
     const classroomRequest = () =>
       new Request('http://localhost/api/generate-classroom', {
         method: 'POST',

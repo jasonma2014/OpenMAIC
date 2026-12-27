@@ -1,11 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
-import {
-  ensureSaasSchema,
-  SaasInputError,
-  type SaasDb,
-} from '@/lib/saas/accounts';
+import { ensureSaasSchema, SaasInputError, type SaasDb } from '@/lib/saas/accounts';
 import { schoolRepository } from '@/lib/saas/school-store';
 import {
   createClassGroup,
@@ -150,9 +146,16 @@ it('snapshots the current course structure immutably and numbers drafts sequenti
     publishedAt: null,
   });
   expect(first.snapshot.course.title).toBe('课程版本验收课');
-  expect(first.snapshot.chapters.map((chapter) => chapter.title)).toEqual(['第一章 表面', '第二章 界面']);
+  expect(first.snapshot.chapters.map((chapter) => chapter.title)).toEqual([
+    '第一章 表面',
+    '第二章 界面',
+  ]);
   expect(first.snapshot.lessons).toEqual([
-    expect.objectContaining({ title: '表面能与润湿', className: '版本班', chapterId: firstChapterId }),
+    expect.objectContaining({
+      title: '表面能与润湿',
+      className: '版本班',
+      chapterId: firstChapterId,
+    }),
   ]);
   expect(first.snapshot.team).toEqual([
     expect.objectContaining({ userId: owner.userId, role: 'owner', name: '课程负责人' }),
@@ -230,9 +233,7 @@ it('publishes one immutable version at a time and archives the previous publishe
 });
 
 it('keeps version mutations with course editors and reads with the course team', async () => {
-  await expect(createCourseVersion(db, teammate, courseId, {})).rejects.toBeInstanceOf(
-    SchoolError,
-  );
+  await expect(createCourseVersion(db, teammate, courseId, {})).rejects.toBeInstanceOf(SchoolError);
   await addCourseTeamMember(db, owner, courseId, { userId: teammate.userId, role: 'teacher' });
   await addCourseTeamMember(db, owner, courseId, { userId: assistant.userId, role: 'assistant' });
   expect((await listCourseVersions(db, assistant, courseId)).length).toBeGreaterThan(0);
@@ -245,13 +246,11 @@ it('keeps version mutations with course editors and reads with the course team',
   await expect(publishCourseVersion(db, assistant, courseId, v3.id)).rejects.toBeInstanceOf(
     SchoolError,
   );
-  await expect(getCourseVersion(db, outsider, courseId, v3.id)).rejects.toBeInstanceOf(
+  await expect(getCourseVersion(db, outsider, courseId, v3.id)).rejects.toBeInstanceOf(SchoolError);
+  await expect(listCourseVersions(db, outsider, courseId)).rejects.toBeInstanceOf(SchoolError);
+  await expect(createCourseVersion(db, otherActor(), courseId, {})).rejects.toBeInstanceOf(
     SchoolError,
   );
-  await expect(listCourseVersions(db, outsider, courseId)).rejects.toBeInstanceOf(SchoolError);
-  await expect(
-    createCourseVersion(db, otherActor(), courseId, {}),
-  ).rejects.toBeInstanceOf(SchoolError);
 });
 
 function otherActor() {

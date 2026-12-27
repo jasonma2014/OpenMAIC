@@ -2,14 +2,14 @@ name: Publish @openmaic packages
 
 # Publishes the @openmaic/* package family (dsl, generation, storage, renderer, editor, importer) to npm.
 #
-# Scope is pinned to those five packages by name on purpose: the workspace also
+# Scope is pinned to the six listed packages by name on purpose: the workspace also
 # contains vendored forks (mathml2omml, pptxgenjs) whose names we do NOT own, so
 # a publish must never touch them.
 #
 # THE ONLY RELEASE INPUT IS A VERSION BUMP THAT LANDED ON MAIN.
 #
-# A package's version in its manifest is the release intent, and merging that
-# bump is what releases it. Which packages go out is decided by comparing those
+# A maintainer must manually request publication from main after CI passes.
+# Which packages go out is decided by comparing the package
 # manifests against the registry, never by how the run was triggered. That keeps
 # one source of truth, puts every release through pull request review and CI,
 # and is the only shape a branch protection rule can actually guard.
@@ -19,13 +19,7 @@ name: Publish @openmaic packages
 # start a publish, because tags can be created by anyone with write access on
 # any commit, including commits that never reached main.
 #
-# Triggers:
-#   - push to `main` touching one of the @openmaic/* package manifests
-#     (real publish; the normal path)
-#   - manual run via the Actions tab. Validation runs from any ref; unchecking
-#     `dry_run` performs a real publish and is therefore restricted to `main` by
-#     the `release` environment.
-#
+# This fork only publishes via an explicit manual dispatch.
 # REQUIRED REPOSITORY SETUP:
 #   - npm org `openmaic` created and owning the `@openmaic` scope
 #   - a GitHub Environment named `release` whose deployment branch rule allows
@@ -36,15 +30,6 @@ name: Publish @openmaic packages
 #     edit of this file collect the token without the environment.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/@openmaic/dsl/package.json"
-      - "packages/@openmaic/generation/package.json"
-      - "packages/@openmaic/storage/package.json"
-      - "packages/@openmaic/renderer/package.json"
-      - "packages/@openmaic/editor/package.json"
-      - "packages/@openmaic/importer/package.json"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -242,7 +227,7 @@ jobs:
   publish:
     name: Publish to npm
     needs: validate
-    if: github.event_name == 'push' || inputs.dry_run == false
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.dry_run == false
     runs-on: ubuntu-latest
     environment: release
     outputs:
@@ -300,7 +285,7 @@ jobs:
           echo "$GITHUB_SHA is on main's first-parent history."
 
       # Being on main is not the same as having passed the gate. ci.yml runs
-      # concurrently with this workflow on a push to main and blocks nothing, so
+      # independently on a push to main, so
       # wait for CI on this exact commit and require it to be green.
       - name: Require a green CI run for this commit
         env:

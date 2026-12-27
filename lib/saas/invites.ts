@@ -1,10 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import {
-  SaasInputError,
-  normalizeEmail,
-  assertPassword,
-  type SaasDb,
-} from './accounts';
+import { SaasInputError, normalizeEmail, assertPassword, type SaasDb } from './accounts';
 import { enrollStudent, getOffering } from './courses';
 import { SchoolError } from './school';
 import { hashPassword } from './password';
@@ -80,7 +75,10 @@ export async function createStudentInvite(
   });
   // Reuse the enrollment path so an invited student and a manually enrolled
   // student cannot get different access rules.
-  await enrollStudent(db, actor, offeringId, { userId: studentId, source: input.source ?? 'invite' });
+  await enrollStudent(db, actor, offeringId, {
+    userId: studentId,
+    source: input.source ?? 'invite',
+  });
   return { token, studentId, expiresAt };
 }
 

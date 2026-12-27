@@ -147,13 +147,7 @@ const requiredBriefFields = ['grade', 'objectives'] as const;
 const optionalBriefFields = ['textbook', 'periods', 'baseline'] as const;
 type BriefField = (typeof requiredBriefFields)[number] | (typeof optionalBriefFields)[number];
 
-function LessonFieldLabel({
-  field,
-  required,
-}: {
-  field: BriefField | 'topic';
-  required: boolean;
-}) {
+function LessonFieldLabel({ field, required }: { field: BriefField | 'topic'; required: boolean }) {
   const { t } = useI18n();
   return (
     <label

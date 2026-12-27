@@ -8,7 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
-import { generationRecordHref, PROGRESS_STATUS_KEYS, type GenerationJobStatus } from '@/lib/saas/workspace-status';
+import {
+  generationRecordHref,
+  PROGRESS_STATUS_KEYS,
+  type GenerationJobStatus,
+} from '@/lib/saas/workspace-status';
 import { useSchoolWorkspace } from './workspace-context';
 import { SchoolLibrary } from './school-library';
 import { CourseVersions } from './course-versions';
@@ -115,8 +119,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
   const manageableClasses = desk.classes.filter(
     (group) => isAdmin || group.adminUserId === desk.userId,
   );
-  const defaultAdminUserId =
-    desk.members.find((member) => member.role !== 'student')?.userId ?? '';
+  const defaultAdminUserId = desk.members.find((member) => member.role !== 'student')?.userId ?? '';
   const selectedAdminUserId = adminUserId || defaultAdminUserId;
   const generations = desk.generations as Array<{
     stageId: string;
@@ -146,9 +149,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                       href={generationRecordHref(job.stageId, job.status)}
                       title={job.title}
                     >
-                      <span className="min-w-0 flex-1 break-words font-medium">
-                        {job.title}
-                      </span>
+                      <span className="min-w-0 flex-1 break-words font-medium">{job.title}</span>
                       <span className={`shrink-0 text-xs ${status.color}`}>{t(status.key)}</span>
                       <ChevronRight
                         className="size-4 shrink-0 text-muted-foreground"
@@ -290,9 +291,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() =>
-                          void post({ action: 'remove', userId: member.userId })
-                        }
+                        onClick={() => void post({ action: 'remove', userId: member.userId })}
                       >
                         {t('saas.removeMember')}
                       </Button>
@@ -355,10 +354,7 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
       {view === 'classes' && desk.classes.length > 0 ? (
         <ul className="divide-y rounded-xl border bg-background">
           {desk.classes.map((group) => (
-            <li
-              key={group.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-4"
-            >
+            <li key={group.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               {group.name} · {group.adminName}
               {isAdmin ? (
                 <select

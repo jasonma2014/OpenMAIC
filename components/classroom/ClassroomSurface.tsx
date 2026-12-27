@@ -88,8 +88,7 @@ export function ClassroomSurface({
     session.account.role !== 'student';
   // U16-c: a student on a test seat gets the same notice a teacher preview does,
   // so nobody mistakes test answers for evidence about students.
-  const testSeat =
-    saasEnabled && session.status === 'signed-in' && session.account.isTest === true;
+  const testSeat = saasEnabled && session.status === 'signed-in' && session.account.isTest === true;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -161,9 +160,7 @@ export function ClassroomSurface({
         // claim "not found" without a positive answer (#1450).
         if (loadResult.outcome === 'absent') {
           if (variant === 'page') {
-            setLocalOnlyMiss(
-              classroomMiss(isServerBackedMediaPersistence()) === 'local-only',
-            );
+            setLocalOnlyMiss(classroomMiss(isServerBackedMediaPersistence()) === 'local-only');
             setNotFound(true);
           }
           // Inside the workspace the pane treats a miss as the bounded

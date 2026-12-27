@@ -71,9 +71,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (raw?.retry === true) {
       if (!existing) return apiError('INVALID_REQUEST', 404, '这节课还没有开始生成');
       if (existing.status === 'failed') {
-        after(() =>
-          generateSchoolLesson(id, actor.orgId, req.nextUrl.origin, existing.attempts),
-        );
+        after(() => generateSchoolLesson(id, actor.orgId, req.nextUrl.origin, existing.attempts));
         return apiSuccess({ job: existing, retrying: true }, 202);
       }
       return apiSuccess({ job: existing });

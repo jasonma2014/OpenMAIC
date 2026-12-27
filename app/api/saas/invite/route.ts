@@ -22,7 +22,8 @@ export async function POST(request: Request) {
     body = {};
   }
   try {
-    const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    const record =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
     const db = await openSaasDb();
     const accepted = await acceptStudentInvite(db, {
       token: record.token,

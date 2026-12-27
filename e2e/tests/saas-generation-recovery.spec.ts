@@ -18,8 +18,7 @@ test.skip(
 
 const ORIGIN = 'http://localhost:3002';
 const WORKER_SECRET = process.env.OPENMAIC_WORKER_SECRET ?? 'e2e-worker-secret';
-const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgresql://majian@127.0.0.1:5432/openmaic';
+const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://majian@127.0.0.1:5432/openmaic';
 
 function runWorkerOnce(): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
@@ -262,7 +261,14 @@ test('a crashed executor is replaced and the lesson still completes', async ({ p
     expect(job.lease_token).toBeNull();
     expect(job.lease_expires_at).toBeNull();
     expect(job.error).toBeNull();
-    expect((await pool.query('SELECT 1 FROM stage_meta WHERE stage_id = $1 AND generation_complete = true', [lesson.stageId])).rows).toHaveLength(1);
+    expect(
+      (
+        await pool.query(
+          'SELECT 1 FROM stage_meta WHERE stage_id = $1 AND generation_complete = true',
+          [lesson.stageId],
+        )
+      ).rows,
+    ).toHaveLength(1);
 
     await page.goto(`/generation/${lesson.stageId}`);
     await expect(page.getByRole('link', { name: '预览并修改这节课' })).toBeVisible();

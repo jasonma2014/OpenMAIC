@@ -109,10 +109,14 @@ const edges = await listKnowledgeEdges(db, teacher, course.id);
 const titleById = new Map(points.map((point) => [point.id, point.title]));
 
 console.log(`\nmodel run: ${elapsedMs} ms`);
-console.log(`created: ${result.created} points / ${result.edges} edges, skipped: ${result.skipped}`);
+console.log(
+  `created: ${result.created} points / ${result.edges} edges, skipped: ${result.skipped}`,
+);
 console.log('\npoints in saved order:');
 for (const point of points) {
-  console.log(`  ${point.orderIndex}. [${point.status}] ${point.title} — ${point.summary.slice(0, 60)}`);
+  console.log(
+    `  ${point.orderIndex}. [${point.status}] ${point.title} — ${point.summary.slice(0, 60)}`,
+  );
 }
 console.log('\nedges:');
 for (const edge of edges) {

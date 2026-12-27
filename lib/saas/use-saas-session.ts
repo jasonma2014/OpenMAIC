@@ -1,18 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { useSaasMode } from '@/components/saas/saas-mode';
 import { parseSaasSession, type SaasSession } from '@/lib/saas/session-state';
 
 type SessionSnapshot = SaasSession | { status: 'loading' };
 
-let snapshot: SessionSnapshot = { status: 'loading' };
-const listeners = new Set<(next: SessionSnapshot) => void>();
+const loading = { status: 'loading' } as const;
+const off = { status: 'off' } as const;
+let snapshot: SessionSnapshot = loading;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const getSnapshot = () => snapshot;
+const getServerSnapshot = () => loading;
 
 function publish(next: SessionSnapshot) {
   snapshot = next;
-  for (const listener of listeners) listener(next);
+  for (const listener of listeners) listener();
 }
 
 export async function refreshSaasSession(): Promise<SaasSession> {
@@ -38,26 +50,19 @@ export async function signOutSaas(): Promise<void> {
 
 export function useSaasSession(): SessionSnapshot {
   const enabled = useSaasMode();
-  const [state, setState] = useState<SessionSnapshot>(enabled ? snapshot : { status: 'off' });
+  const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
-    if (!enabled) {
-      setState({ status: 'off' });
-      return;
-    }
-    const listener = (next: SessionSnapshot) => setState(next);
-    listeners.add(listener);
-    setState(snapshot);
+    if (!enabled) return;
     if (snapshot.status === 'loading') void refreshSaasSession();
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refreshSaasSession();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      listeners.delete(listener);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [enabled]);
 
-  return state;
+  return enabled ? state : off;
 }

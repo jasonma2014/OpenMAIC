@@ -25,9 +25,13 @@ async function json(path, options = {}) {
 }
 
 function psql(sql) {
-  execFileSync('psql', ['-h', '127.0.0.1', '-U', 'majian', '-d', 'openmaic', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
-    stdio: 'pipe',
-  });
+  execFileSync(
+    'psql',
+    ['-h', '127.0.0.1', '-U', 'majian', '-d', 'openmaic', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+    {
+      stdio: 'pipe',
+    },
+  );
 }
 
 async function consumeOutlineStream(cookie) {
@@ -103,7 +107,9 @@ function persistMinimalCourse(orgId, stageId, title) {
     `INSERT INTO document_scenes (stage_id, id, scene_order, data)
      VALUES ('${stageId}', '${sceneId}', 1, '${sceneJson}'::jsonb)`,
   );
-  psql(`INSERT INTO document_outlines (stage_id, data) VALUES ('${stageId}', '${outlineJson}'::jsonb)`);
+  psql(
+    `INSERT INTO document_outlines (stage_id, data) VALUES ('${stageId}', '${outlineJson}'::jsonb)`,
+  );
   psql(
     `INSERT INTO stage_meta (stage_id, owner_id, is_public, generation_complete)
      VALUES ('${stageId}', '${orgId}', false, true)
@@ -135,7 +141,11 @@ try {
   });
   const orgId = registered.body?.orgId;
   const teacherCookie = registered.cookie;
-  report.steps.register = { status: registered.status, orgId, signupBalance: registered.body?.balanceMilliYuan };
+  report.steps.register = {
+    status: registered.status,
+    orgId,
+    signupBalance: registered.body?.balanceMilliYuan,
+  };
   if (!orgId || !teacherCookie) throw new Error('register failed');
 
   const quote = await json('/api/saas/quote', { headers: { cookie: teacherCookie } });
@@ -185,8 +195,12 @@ try {
   };
 
   const studentStages = await json('/api/stages', { headers: { cookie: studentCookie } });
-  const studentMeta = await json(`/api/stage-meta/${stageId}`, { headers: { cookie: studentCookie } });
-  const classroom = await fetch(`${base}/classroom/${stageId}`, { headers: { cookie: studentCookie } });
+  const studentMeta = await json(`/api/stage-meta/${stageId}`, {
+    headers: { cookie: studentCookie },
+  });
+  const classroom = await fetch(`${base}/classroom/${stageId}`, {
+    headers: { cookie: studentCookie },
+  });
   report.steps.student = {
     stagesStatus: studentStages.status,
     stageIds: studentStages.body?.stages?.map((s) => s.id),

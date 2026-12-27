@@ -52,13 +52,7 @@ function recentStatusKey(status: GenerationJobStatus): string | null {
   return null;
 }
 
-export function WorkspaceShell({
-  view,
-  children,
-}: {
-  view: WorkspaceView;
-  children: ReactNode;
-}) {
+export function WorkspaceShell({ view, children }: { view: WorkspaceView; children: ReactNode }) {
   const { t } = useI18n();
   const router = useRouter();
   const session = useSaasSession();
@@ -205,7 +199,10 @@ function SidebarContent({
   if (!session || session.status !== 'signed-in') return null;
   const { account } = session;
   const displayName =
-    account.name?.trim() || profileNickname.trim() || account.email.split('@')[0] || t('profile.defaultTeacherNickname');
+    account.name?.trim() ||
+    profileNickname.trim() ||
+    account.email.split('@')[0] ||
+    t('profile.defaultTeacherNickname');
   const roleLabel = account.role ? t(`saas.role.${account.role}`) : t('saas.kind.teacher');
   const orgs = account.orgs ?? [];
   const orgName = desk?.orgName || account.orgName;
@@ -253,7 +250,8 @@ function SidebarContent({
                     body: JSON.stringify({ action: 'switch', orgId: event.target.value }),
                   });
                   const body = await response.json().catch(() => null);
-                  if (!response.ok) throw new Error(body?.error || t('teacherWorkspace.switchFailed'));
+                  if (!response.ok)
+                    throw new Error(body?.error || t('teacherWorkspace.switchFailed'));
                   // A full reload drops the previous school's cached lists and quote.
                   window.location.assign('/');
                 } catch (err) {
@@ -472,7 +470,11 @@ function SidebarContent({
               </label>
               <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                 <span>{t('teacherWorkspace.theme')}</span>
-                <div className="flex items-center gap-1" role="group" aria-label={t('teacherWorkspace.theme')}>
+                <div
+                  className="flex items-center gap-1"
+                  role="group"
+                  aria-label={t('teacherWorkspace.theme')}
+                >
                   {(
                     [
                       ['light', Sun, t('settings.themeOptions.light')],

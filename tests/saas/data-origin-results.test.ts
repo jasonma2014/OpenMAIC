@@ -10,11 +10,7 @@ import {
   decideJoinRequest,
 } from '@/lib/saas/school';
 import { prepareLesson } from '@/lib/saas/lessons';
-import {
-  lessonResults,
-  recordAttendance,
-  submitLessonQuiz,
-} from '@/lib/saas/learning-results';
+import { lessonResults, recordAttendance, submitLessonQuiz } from '@/lib/saas/learning-results';
 import { setTestSeat } from '@/lib/saas/data-origin';
 import type { Scene } from '@/lib/types/stage';
 

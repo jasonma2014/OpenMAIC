@@ -306,8 +306,9 @@ export function InlineQuizTeacher({
                   {round.status === 'REVEALED' && round.question?.correctOptionId && (
                     <p>
                       正确答案 ·{' '}
-                      {round.question.options.find(({ id }) => id === round.question?.correctOptionId)
-                        ?.label ?? ''}
+                      {round.question.options.find(
+                        ({ id }) => id === round.question?.correctOptionId,
+                      )?.label ?? ''}
                       {round.question.explanation ? ` · 解析：${round.question.explanation}` : ''}
                     </p>
                   )}

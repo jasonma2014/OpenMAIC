@@ -35,24 +35,75 @@ beforeAll(async () => {
     'CREATE TABLE stage_meta (stage_id text PRIMARY KEY, owner_id text, is_public boolean, deleted_at timestamptz)',
   );
   const schools = schoolRepository(db);
-  const owner = await registerEmailAccount({ schools, email: 'audit-admin@school.test', password: 'classroom-pass', name: '管理员', kind: 'teacher' });
-  const org = await createSchool({ schools, userId: owner.id, orgName: '审计学校', now: Date.now(), signupCredit: 0 });
+  const owner = await registerEmailAccount({
+    schools,
+    email: 'audit-admin@school.test',
+    password: 'classroom-pass',
+    name: '管理员',
+    kind: 'teacher',
+  });
+  const org = await createSchool({
+    schools,
+    userId: owner.id,
+    orgName: '审计学校',
+    now: Date.now(),
+    signupCredit: 0,
+  });
   admin = { userId: owner.id, orgId: org.id, role: 'org_admin' };
 
-  const plain = await registerEmailAccount({ schools, email: 'audit-teacher@school.test', password: 'classroom-pass', name: '老师', kind: 'teacher' });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')", [org.id, plain.id]);
+  const plain = await registerEmailAccount({
+    schools,
+    email: 'audit-teacher@school.test',
+    password: 'classroom-pass',
+    name: '老师',
+    kind: 'teacher',
+  });
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')",
+    [org.id, plain.id],
+  );
   teacher = { userId: plain.id, orgId: org.id, role: 'teacher' };
 
-  const pupil = await registerEmailAccount({ schools, email: 'audit-pupil@school.test', password: 'classroom-pass', name: '旁听', kind: 'student' });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')", [org.id, pupil.id]);
+  const pupil = await registerEmailAccount({
+    schools,
+    email: 'audit-pupil@school.test',
+    password: 'classroom-pass',
+    name: '旁听',
+    kind: 'student',
+  });
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')",
+    [org.id, pupil.id],
+  );
   student = { userId: pupil.id, orgId: org.id, role: 'student' };
 
-  const group = await createClassGroup({ schools, actorUserId: owner.id, orgId: org.id, name: '一班', adminUserId: owner.id });
-  const course = await createCourse(db, admin, { title: '审计课', grade: '三年级', subject: '数学', chapters: ['第一章'] });
-  offeringId = (await createOffering(db, admin, { courseId: course.id, classGroupId: group.id })).id;
-  const lesson = await prepareLesson(db, { ...admin, classGroupId: group.id, title: '第一章', courseId: course.id, offeringId });
+  const group = await createClassGroup({
+    schools,
+    actorUserId: owner.id,
+    orgId: org.id,
+    name: '一班',
+    adminUserId: owner.id,
+  });
+  const course = await createCourse(db, admin, {
+    title: '审计课',
+    grade: '三年级',
+    subject: '数学',
+    chapters: ['第一章'],
+  });
+  offeringId = (await createOffering(db, admin, { courseId: course.id, classGroupId: group.id }))
+    .id;
+  const lesson = await prepareLesson(db, {
+    ...admin,
+    classGroupId: group.id,
+    title: '第一章',
+    courseId: course.id,
+    offeringId,
+  });
   stageId = lesson.stageId;
-  await db.query('INSERT INTO stage_meta (stage_id, owner_id, is_public) VALUES ($1, $2, true)', [stageId, org.id]);
+  await db.query('INSERT INTO stage_meta (stage_id, owner_id, is_public) VALUES ($1, $2, true)', [
+    stageId,
+    org.id,
+  ]);
   quiz = {
     id: 'quiz-audit',
     stageId,
@@ -64,7 +115,11 @@ beforeAll(async () => {
       questions: [{ id: 'a1', type: 'short_answer', question: '说说你的做法' }],
     },
   };
-  const invite = await createStudentInvite(db, admin, { email: 'audit-seat@school.test', name: '在册学生', offeringId });
+  const invite = await createStudentInvite(db, admin, {
+    email: 'audit-seat@school.test',
+    name: '在册学生',
+    offeringId,
+  });
   seatStudentId = invite.studentId;
 });
 

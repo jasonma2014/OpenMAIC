@@ -129,7 +129,9 @@ describe('pre-U03 legacy database migration drill', () => {
       'SELECT course_id, user_id, role FROM saas_course_team WHERE course_id = $1',
       [`c_${suffix}`],
     );
-    expect(team.rows).toEqual([{ course_id: `c_${suffix}`, user_id: 'user-legacy', role: 'owner' }]);
+    expect(team.rows).toEqual([
+      { course_id: `c_${suffix}`, user_id: 'user-legacy', role: 'owner' },
+    ]);
     const lesson = await db.query<Record<string, unknown>>(
       'SELECT stage_id, course_id, chapter_id, offering_id FROM saas_lessons WHERE stage_id = $1',
       ['stage-legacy'],
@@ -151,7 +153,7 @@ describe('pre-U03 legacy database migration drill', () => {
     expect(
       (
         await db.query<{ count: string }>(
-          "SELECT count(*)::text AS count FROM saas_courses WHERE id = $1",
+          'SELECT count(*)::text AS count FROM saas_courses WHERE id = $1',
           [`c_${suffix}`],
         )
       ).rows[0].count,

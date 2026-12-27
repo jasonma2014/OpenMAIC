@@ -266,7 +266,11 @@ describe('PlaybackEngine action navigation', () => {
       ttsProviderId: 'qwen-tts',
       ttsProvidersConfig: {
         ...settings.ttsProvidersConfig,
-        'qwen-tts': { ...settings.ttsProvidersConfig['qwen-tts'], apiKey: 'test-key', enabled: true },
+        'qwen-tts': {
+          ...settings.ttsProvidersConfig['qwen-tts'],
+          apiKey: 'test-key',
+          enabled: true,
+        },
       },
     });
     try {

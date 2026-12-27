@@ -41,16 +41,20 @@ export function RosterImport({ onImported }: { onImported?: () => void }) {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    void post({ action: 'course-list' }).then((body) => {
-      setCourses((body.courses as Course[]) ?? []);
-    }).catch(() => setCourses([]));
+    void post({ action: 'course-list' })
+      .then((body) => {
+        setCourses((body.courses as Course[]) ?? []);
+      })
+      .catch(() => setCourses([]));
   }, []);
 
   useEffect(() => {
     if (!courseId) return setOfferings([]);
-    void post({ action: 'offering-list', courseId }).then((body) => {
-      setOfferings((body.offerings as Offering[]) ?? []);
-    }).catch(() => setOfferings([]));
+    void post({ action: 'offering-list', courseId })
+      .then((body) => {
+        setOfferings((body.offerings as Offering[]) ?? []);
+      })
+      .catch(() => setOfferings([]));
     return () => setOfferings([]);
   }, [courseId]);
 

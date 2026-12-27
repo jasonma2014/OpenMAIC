@@ -159,9 +159,7 @@ test('students cannot see management menus or open the wallet page', async ({ pa
   await expect(page.getByText('你没有此页面的管理权限')).toBeVisible();
   await expect(page.getByLabel('选择要编辑的课程')).toHaveCount(0);
 });
-test('anonymous visitors are guided to sign in and never see the lesson form', async ({
-  page,
-}) => {
+test('anonymous visitors are guided to sign in and never see the lesson form', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));
   await page.route('**/api/saas/session', (route) =>
     route.fulfill({ status: 401, json: { error: 'Sign in required' } }),

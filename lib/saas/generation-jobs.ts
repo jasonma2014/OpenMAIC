@@ -8,7 +8,10 @@ import { manageableClass } from './lessons';
 import { SchoolError } from './school';
 import { assertLessonBrief, composeLessonRequirement, LessonCraftError } from './lesson-craft';
 import { rememberLessonBrief } from './lesson-brief';
-import type { GenerateClassroomInput, GenerateClassroomResult } from '@/lib/server/classroom-generation';
+import type {
+  GenerateClassroomInput,
+  GenerateClassroomResult,
+} from '@/lib/server/classroom-generation';
 
 type Actor = { userId: string; orgId: string };
 export interface SchoolGenerationProgress {
@@ -319,7 +322,7 @@ export async function failSchoolGenerationJob(
   input: { errors: unknown; retryable?: boolean },
 ): Promise<'retried' | 'failed' | 'lost'> {
   const found = await db.query<{ attempts: number }>(
-    'SELECT attempts FROM saas_generation_jobs WHERE stage_id = $1 AND lease_token = $2 AND status = \'running\'',
+    "SELECT attempts FROM saas_generation_jobs WHERE stage_id = $1 AND lease_token = $2 AND status = 'running'",
     [stageId, leaseToken],
   );
   const row = found.rows[0];
@@ -349,7 +352,8 @@ export async function failSchoolGenerationJob(
       JSON.stringify(canRetry ? { step: 'retrying' } : { step: 'failed' }),
     ],
   );
-  if (!canRetry) console.error('School generation failed', { stageId, attempts, errors: input.errors });
+  if (!canRetry)
+    console.error('School generation failed', { stageId, attempts, errors: input.errors });
   return canRetry ? 'retried' : 'failed';
 }
 
@@ -456,7 +460,10 @@ export async function runSchoolGeneration(
       checkpoint = next;
     },
     checkpointDocument: (tx) =>
-      saveSchoolGenerationCheckpoint(tx, stageId, job.leaseToken, { ...checkpoint, persisted: true }),
+      saveSchoolGenerationCheckpoint(tx, stageId, job.leaseToken, {
+        ...checkpoint,
+        persisted: true,
+      }),
     heartbeat,
     leaseLost: () => lost,
   };

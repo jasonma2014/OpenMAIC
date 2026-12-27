@@ -63,8 +63,9 @@ export function LessonResultsDialog() {
             report.testSeats.attendance > 0 ||
             report.testSeats.submissions > 0) ? (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-              教师预览 {report.preview.attendance} 次到课 · {report.preview.submissions} 份作答；测试账号{' '}
-              {report.testSeats.attendance} 次到课 · {report.testSeats.submissions} 份作答。以上均不计入正式统计。
+              教师预览 {report.preview.attendance} 次到课 · {report.preview.submissions}{' '}
+              份作答；测试账号 {report.testSeats.attendance} 次到课 · {report.testSeats.submissions}{' '}
+              份作答。以上均不计入正式统计。
             </p>
           ) : null}
           <Button size="sm" variant="outline" disabled={pending} onClick={() => void load()}>

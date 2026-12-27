@@ -53,7 +53,10 @@ test('teacher saves immutable course snapshots and publishes one version at a ti
     const chaptersResponse = await page.request.post('/api/saas/school', {
       data: { action: 'course-chapters', courseId: course.id },
     });
-    const chapters = (await chaptersResponse.json()).chapters as Array<{ id: string; title: string }>;
+    const chapters = (await chaptersResponse.json()).chapters as Array<{
+      id: string;
+      title: string;
+    }>;
     const offeringResponse = await page.request.post('/api/saas/school', {
       data: { action: 'offering-create', courseId: course.id, classGroupId },
     });

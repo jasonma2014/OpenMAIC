@@ -1,4 +1,3 @@
-
 import Link from 'next/link';
 
 /**
@@ -15,9 +14,7 @@ export default function PrivacyPage() {
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-10 text-sm leading-relaxed">
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold">学习数据说明</h1>
-        <p className="text-muted-foreground">
-          本说明适用于学校为本校师生开通的课程账号。
-        </p>
+        <p className="text-muted-foreground">本说明适用于学校为本校师生开通的课程账号。</p>
       </header>
 
       <section className="space-y-2">
@@ -61,11 +58,12 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="text-lg font-medium">English summary</h2>
         <p className="text-muted-foreground">
-          The platform records account details supplied by the school, attendance, submitted answers,
-          grading status, teaching materials, and an audit trail of who read or changed learning data.
-          Only the learner and the school staff responsible for the course can see those records.
-          Teacher previews and school test accounts are flagged and excluded from official results.
-          Self-service export or deletion is not available yet; ask the school administrator.
+          The platform records account details supplied by the school, attendance, submitted
+          answers, grading status, teaching materials, and an audit trail of who read or changed
+          learning data. Only the learner and the school staff responsible for the course can see
+          those records. Teacher previews and school test accounts are flagged and excluded from
+          official results. Self-service export or deletion is not available yet; ask the school
+          administrator.
         </p>
       </section>
 

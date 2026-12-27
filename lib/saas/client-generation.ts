@@ -25,8 +25,7 @@ export async function startSchoolLessonGeneration(
       form.append('file', new File([blob], source.name, { type: source.mimeType || blob.type }));
       const parsed = await fetch('/api/extract-document', { method: 'POST', body: form });
       const extracted = await parsed.json();
-      if (!parsed.ok || !extracted.data?.text)
-        throw new Error(extracted.error || '资料解析失败');
+      if (!parsed.ok || !extracted.data?.text) throw new Error(extracted.error || '资料解析失败');
       parts.push(extracted.data.text);
     }
     text = parts.join('\n\n');

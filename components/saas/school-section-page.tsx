@@ -38,7 +38,9 @@ export function SchoolSectionPage({ section }: { section: WorkspaceView }) {
             <BrandLockup size="header" />
           </div>
           <h1 className="text-xl font-semibold">{t('teacherWorkspace.signInToContinue')}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{t('teacherWorkspace.signInToContinueHint')}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t('teacherWorkspace.signInToContinueHint')}
+          </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Button asChild>
               <Link href="/login">{t('saas.loginTitle')}</Link>

@@ -173,10 +173,7 @@ export function CourseVersions() {
           ) : (
             <ul className="divide-y rounded-lg border">
               {versions.map((version) => (
-                <li
-                  key={version.id}
-                  className="flex flex-wrap items-center gap-2 p-2.5 text-sm"
-                >
+                <li key={version.id} className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
                   <span className="font-medium">v{version.version}</span>
                   <span
                     className={
@@ -248,7 +245,8 @@ export function CourseVersions() {
                 捕获于 {new Date(selected.snapshot.capturedAt).toLocaleString('zh-CN')}
               </p>
               <p className="text-xs">
-                章节：{selected.snapshot.chapters.map((chapter) => chapter.title).join(' / ') || '无'}
+                章节：
+                {selected.snapshot.chapters.map((chapter) => chapter.title).join(' / ') || '无'}
               </p>
               <p className="text-xs">
                 课件：

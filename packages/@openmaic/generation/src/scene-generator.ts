@@ -825,12 +825,16 @@ async function generateSlideContent(
   log.debug(`After video reference normalization: ${videoNormalizedElements.length} elements`);
 
   // Process elements, assign unique IDs
-  const positionedElements = videoNormalizedElements.map((el) => ({ ...el, rotate: 0 })) as PPTElement[];
+  const positionedElements = videoNormalizedElements.map((el) => ({
+    ...el,
+    rotate: 0,
+  })) as PPTElement[];
   // Editor-directed regeneration must preserve deliberate placements in the
   // baseline. Layout correction applies to newly generated slides only.
-  const checkedElements = editDirective || baselineContent
-    ? positionedElements
-    : await repairSlideLayout(positionedElements, canvasWidth, canvasHeight, aiCall, log);
+  const checkedElements =
+    editDirective || baselineContent
+      ? positionedElements
+      : await repairSlideLayout(positionedElements, canvasWidth, canvasHeight, aiCall, log);
   const processedElements: PPTElement[] = checkedElements.map((el) => ({
     ...el,
     id: `${el.type}_${nanoid(8)}`,

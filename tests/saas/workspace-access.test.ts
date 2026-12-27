@@ -20,9 +20,9 @@ describe('teacher workspace access', () => {
   });
 
   it('allows only teachers and admins who belong to a school', () => {
-    expect(
-      resolvePreparationAccess({ status: 'signed-in', account: { ...account } }),
-    ).toBe('allowed');
+    expect(resolvePreparationAccess({ status: 'signed-in', account: { ...account } })).toBe(
+      'allowed',
+    );
     expect(
       resolvePreparationAccess({
         status: 'signed-in',

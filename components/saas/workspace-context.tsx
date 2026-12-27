@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import type { DeskAccount } from '@/lib/saas/desk';
 import { refreshSaasSession, useSaasSession } from '@/lib/saas/use-saas-session';
@@ -69,7 +77,9 @@ export function SchoolWorkspaceProvider({ children }: { children: ReactNode }) {
     () => ({ desk, loading, error, reload: load }),
     [desk, loading, error, load],
   );
-  return <SchoolWorkspaceContext.Provider value={value}>{children}</SchoolWorkspaceContext.Provider>;
+  return (
+    <SchoolWorkspaceContext.Provider value={value}>{children}</SchoolWorkspaceContext.Provider>
+  );
 }
 
 export function useSchoolWorkspace(): SchoolWorkspaceState {

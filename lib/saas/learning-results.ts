@@ -232,14 +232,7 @@ export async function reviewLessonAnswer(
     const found = await tx.query<{ answers: RecordedAnswer[] }>(
       `SELECT answers FROM saas_quiz_submissions
         WHERE offering_id = $1 AND stage_id = $2 AND org_id = $3 AND user_id = $4 AND scene_id = $5 AND attempt_id = $6 FOR UPDATE`,
-      [
-        offeringId,
-        stageId,
-        actor.orgId,
-        input.studentId,
-        input.sceneId,
-        input.attemptId,
-      ],
+      [offeringId, stageId, actor.orgId, input.studentId, input.sceneId, input.attemptId],
     );
     if (!found.rows[0]?.answers.some((answer) => answer.questionId === input.questionId))
       throw new SchoolError('not-found');

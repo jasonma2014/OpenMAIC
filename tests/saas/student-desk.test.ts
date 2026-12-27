@@ -6,7 +6,11 @@ import { registerEmailAccount, createSchool, createClassGroup } from '@/lib/saas
 import { prepareLesson } from '@/lib/saas/lessons';
 import { createCourse, createOffering } from '@/lib/saas/courses';
 import { startAccountSession, loadDesk } from '@/lib/saas/desk';
-import { createStudentInvite, acceptStudentInvite, revokeStudentEnrollment } from '@/lib/saas/invites';
+import {
+  createStudentInvite,
+  acceptStudentInvite,
+  revokeStudentEnrollment,
+} from '@/lib/saas/invites';
 import { setTestSeat } from '@/lib/saas/data-origin';
 
 const database = new PGlite();
@@ -89,7 +93,10 @@ afterAll(() => database.close());
 
 async function invitedDesk(email: string) {
   const invite = await createStudentInvite(db, admin, { email, name: '在册学生', offeringId });
-  const accepted = await acceptStudentInvite(db, { token: invite.token, password: 'student-pass-1' });
+  const accepted = await acceptStudentInvite(db, {
+    token: invite.token,
+    password: 'student-pass-1',
+  });
   const desk = await loadDesk(db, accepted.token);
   if (!desk) throw new Error('接受邀请后应有学生工作台');
   return { invite, desk, token: accepted.token };

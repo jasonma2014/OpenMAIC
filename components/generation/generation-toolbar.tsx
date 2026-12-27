@@ -266,7 +266,9 @@ export function GenerationToolbar({
                       !provider.requiresApiKey || hasCredentials || !!cfg?.isServerConfigured;
                     return (
                       <SelectItem key={provider.id} value={provider.id} disabled={!available}>
-                        <div className={cn('flex items-center gap-1.5', !available && 'opacity-50')}>
+                        <div
+                          className={cn('flex items-center gap-1.5', !available && 'opacity-50')}
+                        >
                           {provider.icon && (
                             <img src={provider.icon} alt={provider.name} className="w-3.5 h-3.5" />
                           )}

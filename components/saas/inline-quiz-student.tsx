@@ -116,11 +116,7 @@ export function InlineQuizStudent({
       )}
       {round.origin === 'test_student' && <p className="text-sm">测试数据，不计入正式统计。</p>}
       {round.status === 'OPEN' && (
-        <InlineQuizDeadline
-          deadline={round.deadline}
-          serverNow={round.serverNow}
-          prefix="距收题"
-        />
+        <InlineQuizDeadline deadline={round.deadline} serverNow={round.serverNow} prefix="距收题" />
       )}
       <InlineAnswerForm
         key={round.id}
@@ -195,7 +191,9 @@ function InlineAnswerForm({
         } else if (latest?.id === round.id && latest.status !== 'OPEN') {
           setError('未提交成功，已收题');
         } else {
-          setError(failure instanceof Error && failure.message ? failure.message : '提交未确认，请重试');
+          setError(
+            failure instanceof Error && failure.message ? failure.message : '提交未确认，请重试',
+          );
         }
       } catch {
         setError('正在核对提交结果，网络恢复后请重试');

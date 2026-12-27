@@ -45,11 +45,15 @@ async function main() {
     try {
       const result = await drain();
       const ran = Array.isArray(result.ran) ? result.ran.length : 0;
-      if (result.reclaimed) console.log(`[generation-worker] reclaimed ${result.reclaimed} stale lease(s)`);
+      if (result.reclaimed)
+        console.log(`[generation-worker] reclaimed ${result.reclaimed} stale lease(s)`);
       if (ran) console.log(`[generation-worker] ran ${ran} job(s)`);
       if (once) return;
     } catch (error) {
-      console.error('[generation-worker] drain failed', error instanceof Error ? error.message : error);
+      console.error(
+        '[generation-worker] drain failed',
+        error instanceof Error ? error.message : error,
+      );
       if (once) process.exitCode = 1;
     }
     if (!once) await new Promise((resolve) => setTimeout(resolve, intervalMs));

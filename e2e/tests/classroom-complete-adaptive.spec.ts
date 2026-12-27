@@ -79,13 +79,12 @@ test.describe('Classroom complete adaptive layout', () => {
   test('shrinks on short viewports, re-expands on tall ones, never clips the trophy', async ({
     page,
   }) => {
-    // Persist the classroom server-side (file store), then load it once so
-    // the document lands in IndexedDB. The route mints the id, so navigation
-    // and the IndexedDB probe must use the id it returns rather than the
-    // fixture's stage id.
-    const response = await page.request.post('/api/classroom', { data: CLASSROOM_PAYLOAD });
-    expect(response.ok()).toBe(true);
-    const { id: classroomId } = (await response.json()) as { id: string };
+    // School deployments no longer offer anonymous file-backed classroom creation.
+    // Exercise the real fallback loader and IndexedDB save with a fixed API response.
+    const classroomId = STAGE_ID;
+    await page.route(`**/api/classroom?id=${classroomId}`, (route) =>
+      route.fulfill({ json: { success: true, classroom: CLASSROOM_PAYLOAD } }),
+    );
     const classroom = new ClassroomPage(page);
     await classroom.goto(classroomId);
     await classroom.waitForLoaded();

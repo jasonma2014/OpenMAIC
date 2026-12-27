@@ -109,7 +109,8 @@ it('starts one durable generation per lesson and can read its progress after lea
   });
   expect(await latestLessonBrief(db, actor.orgId)).toEqual(ready.lessonBrief);
   expect(
-    (await startSchoolGeneration(db, actor, stageId, { ...ready, requirement: '重复点击' })).created,
+    (await startSchoolGeneration(db, actor, stageId, { ...ready, requirement: '重复点击' }))
+      .created,
   ).toBe(false);
   await expect(
     readSchoolGeneration(db, { ...actor, orgId: 'another-school' }, stageId),

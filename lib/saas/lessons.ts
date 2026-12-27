@@ -175,7 +175,11 @@ export async function lessonDocumentAccess(
       [actor.orgId, actor.userId, result.rows[0].course_id],
     );
     const row = team.rows[0];
-    if (row?.member_role === 'org_admin' || row?.team_role === 'owner' || row?.team_role === 'teacher')
+    if (
+      row?.member_role === 'org_admin' ||
+      row?.team_role === 'owner' ||
+      row?.team_role === 'teacher'
+    )
       return 'allow';
     return 'forbid';
   }

@@ -66,9 +66,7 @@ export function LessonQuote({
 
   if (failed)
     return (
-      <p className={cn('px-4 pb-2 text-xs text-destructive', className)}>
-        {t('saas.quoteFailed')}
-      </p>
+      <p className={cn('px-4 pb-2 text-xs text-destructive', className)}>{t('saas.quoteFailed')}</p>
     );
   if (!quote)
     return (

@@ -119,10 +119,22 @@ it('applies a shortcut to one narration and leaves the other sentence alone', ()
     id: 'speech-2',
     shortcut: 'simpler',
   });
-  expect(revised.actions?.[0]).toMatchObject({ id: 'speech-1', text: '把饼平均分成两块。每一块都一样大。' });
-  expect(revised.actions?.[1]?.text).toBe('其中一块是二分之一。');
+  expect(revised.actions?.[0]).toMatchObject({
+    id: 'speech-1',
+    text: '把饼平均分成两块。每一块都一样大。',
+  });
+  expect(revised.actions?.[1]).toMatchObject({
+    id: 'speech-2',
+    type: 'speech',
+    text: '其中一块是二分之一。',
+  });
   expect(() =>
-    reviseLessonScene(two, { kind: 'shortcut', role: 'student', id: 'speech-2', shortcut: 'simpler' }),
+    reviseLessonScene(two, {
+      kind: 'shortcut',
+      role: 'student',
+      id: 'speech-2',
+      shortcut: 'simpler',
+    }),
   ).toThrow(/学生/);
 });
 

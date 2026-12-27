@@ -143,9 +143,7 @@ export function SchoolGenerationProgress({
           ) : null}
         </>
       ) : null}
-      <p className="text-muted-foreground">
-        可以离开页面，稍后从左侧栏的“备课进度”回来查看。
-      </p>
+      <p className="text-muted-foreground">可以离开页面，稍后从左侧栏的“备课进度”回来查看。</p>
       {error ? (
         <>
           <p role="alert" className="text-destructive">

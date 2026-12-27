@@ -2,7 +2,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ensureSaasSchema, type SaasDb, type SaasPrincipal } from '@/lib/saas/accounts';
 import { schoolRepository } from '@/lib/saas/school-store';
-import { registerEmailAccount, createSchool, createClassGroup, SchoolError } from '@/lib/saas/school';
+import {
+  registerEmailAccount,
+  createSchool,
+  createClassGroup,
+  SchoolError,
+} from '@/lib/saas/school';
 import { prepareLesson, lessonDocumentAccess } from '@/lib/saas/lessons';
 import { createCourse, createOffering } from '@/lib/saas/courses';
 import { loadDesk } from '@/lib/saas/desk';
@@ -11,7 +16,11 @@ import {
   createStudentInvite,
   revokeStudentEnrollment,
 } from '@/lib/saas/invites';
-import { lessonResults, recordAttendance, resolveStudentOffering } from '@/lib/saas/learning-results';
+import {
+  lessonResults,
+  recordAttendance,
+  resolveStudentOffering,
+} from '@/lib/saas/learning-results';
 
 const database = new PGlite();
 const adapt = (connection: Pick<PGlite, 'query'>): SaasDb => ({
@@ -56,10 +65,10 @@ beforeAll(async () => {
     name: '外院老师',
     kind: 'teacher',
   });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')", [
-    org.id,
-    other.id,
-  ]);
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'teacher')",
+    [org.id, other.id],
+  );
   outsiderTeacher = { userId: other.id, orgId: org.id, role: 'teacher' };
 
   const group = await createClassGroup({
@@ -155,20 +164,30 @@ it('stops reading the course the moment the enrollment is revoked', async () => 
     balanceMilliYuan: 0,
   };
   expect(
-    await lessonDocumentAccess(db, principal, { kind: 'read', stageId }, {
-      ownerId: admin.orgId,
-      isPublic: true,
-    }),
+    await lessonDocumentAccess(
+      db,
+      principal,
+      { kind: 'read', stageId },
+      {
+        ownerId: admin.orgId,
+        isPublic: true,
+      },
+    ),
   ).toBe('allow');
   expect(await resolveStudentOffering(db, principal, stageId)).toBe(offeringId);
 
   await revokeStudentEnrollment(db, admin, offeringId, invite.studentId);
 
   expect(
-    await lessonDocumentAccess(db, principal, { kind: 'read', stageId }, {
-      ownerId: admin.orgId,
-      isPublic: true,
-    }),
+    await lessonDocumentAccess(
+      db,
+      principal,
+      { kind: 'read', stageId },
+      {
+        ownerId: admin.orgId,
+        isPublic: true,
+      },
+    ),
   ).toBe('forbid');
   await expect(resolveStudentOffering(db, principal, stageId)).rejects.toMatchObject({
     reason: 'forbidden',
@@ -184,10 +203,10 @@ it('refuses invitations from anyone who does not manage the course', async () =>
     name: '学生本人',
     kind: 'student',
   });
-  await db.query("INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')", [
-    admin.orgId,
-    pupil.id,
-  ]);
+  await db.query(
+    "INSERT INTO saas_memberships (org_id, user_id, role) VALUES ($1, $2, 'student')",
+    [admin.orgId, pupil.id],
+  );
 
   await expect(
     createStudentInvite(db, outsiderTeacher, {
@@ -213,14 +232,13 @@ it('counts an invited student as formal data and refuses strangers', async () =>
     name: '正式生',
     offeringId,
   });
-  const accepted = await acceptStudentInvite(db, { token: invite.token, password: 'student-pass-1' });
+  const accepted = await acceptStudentInvite(db, {
+    token: invite.token,
+    password: 'student-pass-1',
+  });
   const desk = await loadDesk(db, accepted.token);
   if (!desk) throw new Error('邀请接收后应能读取学生工作台');
-  await recordAttendance(
-    db,
-    { userId: desk.userId, orgId: admin.orgId, role: 'student' },
-    stageId,
-  );
+  await recordAttendance(db, { userId: desk.userId, orgId: admin.orgId, role: 'student' }, stageId);
   const report = await lessonResults(db, admin, stageId, offeringId);
   expect(report.students.map((student) => student.userId)).toEqual([desk.userId]);
   expect(report.testSeats).toEqual({ attendance: 0, submissions: 0 });

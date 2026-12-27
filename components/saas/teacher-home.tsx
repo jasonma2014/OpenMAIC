@@ -92,16 +92,9 @@ const requiredBriefFields = ['grade', 'objectives'] as const;
 const optionalBriefFields = ['textbook', 'periods', 'baseline'] as const;
 type BriefField = (typeof requiredBriefFields)[number] | (typeof optionalBriefFields)[number];
 
-function LessonFieldLabel({
-  field,
-  required,
-}: {
-  field: BriefField | 'topic';
-  required: boolean;
-}) {
+function LessonFieldLabel({ field, required }: { field: BriefField | 'topic'; required: boolean }) {
   const { t } = useI18n();
-  const label =
-    field === 'topic' ? t('teacherWorkspace.topicLabel') : t(`upload.${field}`);
+  const label = field === 'topic' ? t('teacherWorkspace.topicLabel') : t(`upload.${field}`);
   return (
     <label
       htmlFor={`lesson-${field}`}
@@ -172,8 +165,12 @@ export function SignedOutHome() {
         <div className="mb-6 flex justify-center">
           <BrandLockup size="hero" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('teacherWorkspace.loginToPrepare')}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{t('teacherWorkspace.loginToPrepareHint')}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {t('teacherWorkspace.loginToPrepare')}
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {t('teacherWorkspace.loginToPrepareHint')}
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button asChild>
             <Link href="/login">{t('saas.loginTitle')}</Link>
@@ -253,9 +250,7 @@ function StudentHome({ account }: { account: SaasAccount }) {
                   <p className="font-medium">{course.courseTitle}</p>
                   <p className="text-xs text-muted-foreground">{course.className}</p>
                   {course.lessons.length === 0 ? (
-                    <p className="mt-2 text-muted-foreground">
-                      教师尚未发布可按课时学习的内容。
-                    </p>
+                    <p className="mt-2 text-muted-foreground">教师尚未发布可按课时学习的内容。</p>
                   ) : (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {course.lessons.map((lesson) => (
@@ -299,12 +294,7 @@ function StudentHome({ account }: { account: SaasAccount }) {
                     stageId?: string;
                   } | null;
                   if (!response.ok) throw new Error(body?.error || t('saas.failed'));
-                  if (
-                    body?.status === 'confirm' &&
-                    body.orgName &&
-                    body.title &&
-                    body.stageId
-                  ) {
+                  if (body?.status === 'confirm' && body.orgName && body.title && body.stageId) {
                     setConfirm({
                       orgName: body.orgName,
                       title: body.title,
@@ -647,7 +637,6 @@ function TeacherHomeForm() {
         userBio: userProfile.bio || undefined,
         webSearch: settingsSnapshot.webSearchEnabled || undefined,
         interactiveMode: form.interactiveMode,
-
       };
       let documentSources: SessionDocumentSource[] | undefined;
       let pdfProviderIdSnapshot: string | undefined;
@@ -751,7 +740,10 @@ function TeacherHomeForm() {
       <div className="mx-auto max-w-[840px] p-4 sm:p-8">
         {loadError ? (
           <>
-            <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive"
+            >
               {loadError}
             </p>
             <Button type="button" variant="outline" className="mt-3" onClick={() => void reload()}>
@@ -777,7 +769,10 @@ function TeacherHomeForm() {
               {t('teacherWorkspace.help')}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(320px,calc(100vw-2rem))] text-xs leading-relaxed">
+          <PopoverContent
+            align="end"
+            className="w-[min(320px,calc(100vw-2rem))] text-xs leading-relaxed"
+          >
             <p className="mb-2 font-semibold">{t('teacherWorkspace.helpTitle')}</p>
             <ol className="space-y-1.5 text-muted-foreground">
               <li>{t('teacherWorkspace.helpStep1')}</li>
@@ -823,7 +818,9 @@ function TeacherHomeForm() {
               className="size-3.5 transition-transform group-open:rotate-90"
               aria-hidden="true"
             />
-            <span className="font-medium text-foreground">{t('teacherWorkspace.extraDetails')}</span>
+            <span className="font-medium text-foreground">
+              {t('teacherWorkspace.extraDetails')}
+            </span>
             <span className="truncate text-xs">
               {filledExtras.length
                 ? filledExtras.map((key) => t(`upload.${key}`)).join(' · ')
@@ -879,7 +876,9 @@ function TeacherHomeForm() {
                 ) : (
                   <VolumeX className="size-3.5" aria-hidden="true" />
                 )}
-                {narrationOn ? t('teacherWorkspace.narrationOn') : t('teacherWorkspace.narrationOff')}
+                {narrationOn
+                  ? t('teacherWorkspace.narrationOn')
+                  : t('teacherWorkspace.narrationOff')}
               </button>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-64 text-xs">
@@ -911,7 +910,10 @@ function TeacherHomeForm() {
                   key={item.id}
                   className="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-1.5 text-xs"
                 >
-                  <Paperclip className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <Paperclip
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1 truncate" title={item.name}>
                     {item.name}
                   </span>
@@ -1021,7 +1023,10 @@ function TeacherHomeForm() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          >
             {error}
           </p>
         ) : null}
