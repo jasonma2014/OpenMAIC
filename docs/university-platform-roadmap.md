@@ -221,7 +221,7 @@ P0：试点前的基础与正确性；P1：首版课程闭环；P2：按已确�
 | U09 | P1 | 课程建设与验收材料导出 | 待开始 | U03、U07、U08 | 2026-11-26 | 首版导出建设成果及明确标注的预览证据；正式学情与成绩统计后置 |
 | U10 | P1 | 机构合同授权与额度 | 待开始 | U02、U03 | 2026-11-27 | 有钱包；合同服务期与额度待做。学生端纳入后需区分教师席位与学生席位授权，并按实际学生调用计费 |
 | U11 | P2 | 学校系统对接 | 暂缓 | 已确认学校接口、U03、U08 | 2026-11-26 | 首版用导入导出；不承诺任意平台可对接 |
-| U12 | P1 | 部署、恢复与运维交付 | 进行中 | U02；随功能逐步建设 | 2026-12-27 | 独立 CI 修复本地验证中，见 6.U12。备课首页发布和双服务健康验证通过，见 6.U12。新加坡测试机与 HTTPS 域名已上线，实测独立库恢复，详见 6.U12。 2026-12-15：PostgreSQL 已从 compose/容器移出改为外部 Neon Free，并创建 `openmaic-dev`、`openmaic-prod` 两个独立项目（`aws-ap-southeast-1`，均为可认领项目，需用户登录认领）；新增 `pnpm db:init`/`db:target` 环境校验与 Cloudflare Containers Worker/部署 workflow；本地回归与两套 Neon 建表通过。2026-12-27：Cloudflare 部署 workflow 与文档的触发/部署分支由 `master` 改为 `main`；推送 `main` 已触发 CI、Storage PostgreSQL Contract 与 Deploy to Cloudflare Containers，部署作业因单测失败且缺少 Cloudflare secrets 未执行。随后已切换腾讯云测试站 main 自动发布并实测成功，Cloudflare 仅手动。生产恢复演练、生产部署实机验证、负载、安全及交接待验证，详见 6.U12 |
+| U12 | P1 | 部署、恢复与运维交付 | 进行中 | U02；随功能逐步建设 | 2026-12-27 | 独立 CI 6 项、PostgreSQL 合同与测试发布已在 a46035ca 全部通过。备课首页发布和双服务健康验证通过，见 6.U12。新加坡测试机与 HTTPS 域名已上线，实测独立库恢复，详见 6.U12。 2026-12-15：PostgreSQL 已从 compose/容器移出改为外部 Neon Free，并创建 `openmaic-dev`、`openmaic-prod` 两个独立项目（`aws-ap-southeast-1`，均为可认领项目，需用户登录认领）；新增 `pnpm db:init`/`db:target` 环境校验与 Cloudflare Containers Worker/部署 workflow；本地回归与两套 Neon 建表通过。2026-12-27：Cloudflare 部署 workflow 与文档的触发/部署分支由 `master` 改为 `main`；推送 `main` 已触发 CI、Storage PostgreSQL Contract 与 Deploy to Cloudflare Containers，部署作业因单测失败且缺少 Cloudflare secrets 未执行。随后已切换腾讯云测试站 main 自动发布并实测成功，Cloudflare 仅手动。生产恢复演练、生产部署实机验证、负载、安全及交接待验证，详见 6.U12 |
 | U14 | P2 | AI 教案生成与导出 | 待开始 | U06-a、U08 | 2026-11-27 | 仓库无教案产物；复用大纲/讲解管线新建。验收见 `docs/university-platform-plan.md` |
 | U15 | P2 | 文献阅读工作台 | 待开始 | U04、U05 | 2026-11-27 | 有 PDF 提取、分块与 mindmap widget；缺单篇文献入口、词云组件与文献级引用 |
 | U16 | P1 | 学生端与正式学习数据 | 进行中 | U03、U07-a | 2026-11-27 | U16-a 身份与在册授权、U16-b 数据分级、U16-c 学生端入口、U16-d 名册导入已完成（邀请开通、撤销失权、“我的课程”与测试席位提示、CSV 批量开通），见 6.U16 与截图 `docs/evidence/u16a-*.png`、`u16c-student-courses.png`、`u16b-test-seat-excluded.png`。U16-e 部分完成：隐私说明页与入口、结果负载不再携带学生邮箱、四类操作审计（含成员管理页的只读列表，见 6.U16）。剩余：导出脱敏需等 U09 导出落地；学生侧自助查询/删除未在 U16-e 范围内承诺。全部子项完成后才能整项标完成 |
@@ -423,7 +423,7 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 
 ### U12 部署、恢复与运维交付
 
-- 2026-12-27 修复独立 CI 的格式、会话订阅、动作类型及浏览器测试问题，待 main 全量复验。
+- 2026-12-27 修复独立 CI 的格式、会话订阅、动作类型及浏览器测试问题，已完成 main 复验。学校布局与设备本地浏览器夹具分开构建，后者不进入交付包。应用与执行器均已在新加坡站复验，生产验收仍待完成。
 
 - 2026-12-27 接入 main 推送至腾讯云测试站的自动发布。Cloudflare 改为手动，GitHub staging 仅允许 main，使用专用受限部署密钥。独立执行单元测试与 Linux 构建，切换前备份，切换后核对登录和课程。[首次 main 推送](https://github.com/jasonma2014/OpenMAIC/actions/runs/52083588240) 于北京时间 16:47:41 至 16:55:35 成功发布 87531f0c。单测 8969 通过、99 跳过，构建、备份、域名登录、三页样课回读及退出后鉴权通过，四个测试账号保留。执行器首次轮询早于网页就绪，重试恢复，随后调整主机脚本为网页验证后再启动执行器。[第二次推送](https://github.com/jasonma2014/OpenMAIC/actions/runs/52085039600) 于 17:01:06 至 17:08:57 发布 41304f93，主机版本一致，双服务正常，启动日志未再出现首次轮询错误。隔离目录使用模拟服务验证切换和失败回退，未在运行站点注入故障。见 [单机部署](../deploy/vm/README.md)。
 
@@ -627,6 +627,8 @@ U13 家长手机号注册、监护授权与未成年人保护为已撤回的设�
 这些是实验目标，不代表已有客户承诺。付费试点需明确交付内容、验收、服务期及持续调用成本。
 
 ## 8. 变更与验证日志
+
+- 2026-12-27 U12 最终复验 a46035ca。[CI](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155881) 六项成功，主项目及四个包合计 10832 项单测通过、283 项条件跳过。学校端浏览器 8 项通过、9 项条件跳过，设备本地 66 项通过，无重试失败。ESLint 0 错误、19 条警告。[独立 PostgreSQL 检查](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155862) 和 [腾讯云发布](https://github.com/jasonma2014/OpenMAIC/actions/runs/52089155796) 成功。主机版本一致，双服务正常，HTTPS、鉴权、登录与样课回读通过。测试发布仍独立于综合 CI，未执行生产部署。
 
 - 2026-12-27 U12 首轮修复 24ff7f54 已通过格式、ESLint、类型、i18n、学校浏览器、PostgreSQL 合同及腾讯云发布。设备本地测试发生两个缩放 iframe 点击失败和一次表格数据初始化重试。固定 Ubuntu 24.04，使用浏览器实际坐标点击，等待 IndexedDB 就绪。Node 22 限制两进程后本地存储测试 1137 通过、184 跳过，完整远程复验待完成。
 
