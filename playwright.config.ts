@@ -3,6 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 // MINGKE_UNIVERSITY_E2E boots the local server in university mode so the
 // student-invite suite can prove the public sign-up entry is closed.
 const universityMode = process.env.MINGKE_UNIVERSITY_E2E === 'true';
+const schoolMode = process.env.MINGKE_SCHOOL_E2E === 'true';
+if ((schoolMode || universityMode) && !process.env.DATABASE_URL) {
+  throw new Error('School integration tests require an isolated DATABASE_URL');
+}
 
 // Only the original device-local contracts use the isolated browser harness.
 // New tests run against the delivered school layout by default.
@@ -63,13 +67,14 @@ export default defineConfig({
     // run the dev server.
     command: process.env.CI ? 'pnpm start' : 'pnpm dev',
     url: 'http://localhost:3002',
-    reuseExistingServer: !process.env.CI && !universityMode,
+    reuseExistingServer: !process.env.CI && !universityMode && !schoolMode,
     timeout: 120_000,
     // Enable the MAIC Editor (Pro mode) so editor e2e can reach it. This is a
     // build-time NEXT_PUBLIC_* flag: in CI it must be set on the dedicated
     // `pnpm build` step; locally `pnpm dev` reads it here.
     env: {
       PORT: '3002',
+      ...(schoolMode && !process.env.CI ? { OPENMAIC_TRIAL_TOPUP_ENABLED: 'true' } : {}),
       ...(universityMode
         ? { OPENMAIC_UNIVERSITY_MODE: 'true', NEXT_PUBLIC_UNIVERSITY_MODE: 'true' }
         : {}),

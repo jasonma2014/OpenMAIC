@@ -14,7 +14,7 @@ jobs:
   storage-pg-contract:
     name: Storage Contract (PostgreSQL 16)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -71,7 +71,12 @@ jobs:
       # Both orders were checked, because nothing here guarantees one.
       - name: App-domain PostgreSQL contracts
         run: |
-          pnpm exec vitest run \
+          # Some runtime contracts truncate shared tables between tests.
+          SAAS_TEST_DATABASE_URL="$PG_CONTRACT_URL" pnpm exec vitest run --no-file-parallelism \
+            tests/saas/local-db.test.ts \
+            tests/agent-runtime/entry-tree-storage.test.ts \
+            tests/agent-runtime/*.pg.test.ts \
+            tests/persistence/owner-materials.pg.test.ts \
             tests/lib/whiteboard/runtime-store.pg.test.ts \
             tests/persistence/document-asset-references.pg.test.ts \
             tests/persistence/asset-reference-backfill.pg.test.ts \

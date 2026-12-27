@@ -1,4 +1,4 @@
-import { DSL_VERSION, migrate } from '@openmaic/dsl';
+import { DSL_VERSION, enumerateAssetManifest, migrate } from '@openmaic/dsl';
 import { BrowserKVStore, type DocumentStore, type KVStore } from '@openmaic/storage';
 import isEqual from 'lodash/isEqual';
 
@@ -50,6 +50,8 @@ export interface DocumentMigrationDeps {
    * seam inert and relies on reference-compatible read fallbacks.
    */
   convertAssetRefs?: AssetRefConverter;
+  /** An injected converter owns only the fresh ids on its ledger. */
+  rollbackAssetRefs?: (stageId: string, ids: string[]) => Promise<void>;
   /** The mutation callback acquires the runtime shared epoch before writing. */
   storageSharedLockHeld?: boolean;
 }
@@ -189,6 +191,9 @@ async function saveConvertedDocument(
     return converted;
   } catch (error) {
     if (error instanceof DocumentStorageGenerationChangedError) {
+      if (ledger?.length && deps.rollbackAssetRefs) {
+        await deps.rollbackAssetRefs(stageId, [...new Set(ledger)]);
+      }
       throw error;
     }
     // Best-effort: a readable document must not fail to open because the
@@ -479,7 +484,14 @@ async function migrateLocked(
 
   // Phase 3, shared lock: fence, reconcile, commit.
   return withRuntimeStorageSharedLock(async () => {
-    const cleanup = async (_finalDoc: AppDocument | null): Promise<void> => undefined;
+    const cleanup = async (finalDoc: AppDocument | null): Promise<void> => {
+      if (!passLedger.length || !deps.rollbackAssetRefs) return;
+      const retained = new Set(
+        finalDoc ? enumerateAssetManifest(finalDoc).entries.map(({ ref }) => ref) : [],
+      );
+      const unused = [...new Set(passLedger)].filter((id) => !retained.has(id));
+      if (unused.length) await deps.rollbackAssetRefs(stageId, unused);
+    };
 
     const currentGeneration = await readGeneration(deps.kv);
     if (probe === null || currentGeneration !== probe.generation) {

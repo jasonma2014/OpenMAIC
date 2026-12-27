@@ -141,7 +141,7 @@ jobs:
         run: |
           scripts/ci-run-parallel.sh \
             'prettier' 'pnpm check' \
-            'eslint' 'pnpm lint' \
+            'eslint' 'pnpm lint --max-warnings=0' \
             'tsc' 'npx tsc --noEmit' \
             'i18n' 'pnpm check:i18n-keys'
 

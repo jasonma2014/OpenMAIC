@@ -5,7 +5,7 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 
 // Opt-in integration suite: real local school DB, no model calls or payments.
 test.skip(
-  process.env.MINGKE_SCHOOL_E2E !== 'true',
+  process.env.MINGKE_UNIVERSITY_E2E !== 'true' || !process.env.DATABASE_URL,
   'Requires school-mode local server and database',
 );
 
@@ -25,7 +25,7 @@ test('a school-issued invite opens the student account and self-signup stays clo
   await studentPage.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));
   const stamp = `mingke-invite-${Date.now()}`;
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL ?? 'postgresql://majian@127.0.0.1:5432/openmaic',
+    connectionString: process.env.DATABASE_URL,
   });
   const orgIds: string[] = [];
   await page.addInitScript(() => localStorage.setItem('locale', 'zh-CN'));

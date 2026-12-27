@@ -31,6 +31,15 @@ const { rollbackSpy, allocationState } = vi.hoisted(() => ({
   },
 }));
 
+async function rollbackAssetRefs(stageId: string, ids: string[]) {
+  rollbackSpy(stageId, ids);
+  for (const id of ids) {
+    allocationState.pool.delete(id);
+    allocationState.audioRows.delete(id);
+    allocationState.mediaRows.delete(`${stageId}:${id}`);
+  }
+}
+
 class MemoryKv implements KVStore {
   readonly values = new Map<string, unknown>();
   failMarker = false;
@@ -637,6 +646,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
     // The failed write is treated as if conversion never happened: the opened
     // document is the unconverted one, not the converted rewrite.
@@ -650,12 +660,13 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
     expect(second.document?.stage.name).toBe('converted');
     expect((await realStore.loadDocument('stage-1'))?.stage.name).toBe('converted');
   });
 
-  test.skip('obsolete asset converter: save-back allocation rollback', async () => {
+  test('injected asset converter: save-back allocation rollback', async () => {
     // Finding: the test converter must do REAL work -- allocate pool entries
     // and write audio/media compatibility rows -- or a failed save-back could
     // leak the fresh ids while durable storage still holds the legacy
@@ -729,6 +740,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
 
     // The failed write is treated as if conversion never happened: the opened
@@ -752,6 +764,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
     expect(calls).toBe(2);
     expect(second.document?.stage.name).toBe('converted');
@@ -798,6 +811,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
 
     // The opened document is the reconciled one: the concurrent edit survives
@@ -841,6 +855,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
 
     expect(result.document).toBeNull();
@@ -851,7 +866,7 @@ describe('legacy document migration', () => {
     expect(persisted?.stage).not.toHaveProperty('description');
   });
 
-  test.skip('obsolete asset converter: reconciliation allocation rollback', async () => {
+  test('injected asset converter: reconciliation allocation rollback', async () => {
     // Finding: the reconciliation conversion (a concurrent edit detected
     // during save) must share the caller's allocation ledger. If its save
     // fails, its fresh allocations are untracked and can never be cleaned
@@ -912,6 +927,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
 
     // The save failed, so the opened document is the authoritative reloaded
@@ -981,7 +997,7 @@ describe('legacy document migration', () => {
     expect(persisted?.stage).not.toHaveProperty('description');
   });
 
-  test.skip('obsolete asset converter: manifest allocation cleanup', async () => {
+  test('injected asset converter: manifest allocation cleanup', async () => {
     // Finding: cleanup computed orphans from the renderable `referenced`
     // set, which excludes videoManifest keys. A ref that appears ONLY as a
     // videoManifest key was converted and saved, then cleanup rolled its
@@ -1024,6 +1040,7 @@ describe('legacy document migration', () => {
       legacyStore: legacy(null),
       lockManager: lockManager(),
       convertAssetRefs: convert,
+      rollbackAssetRefs,
     });
 
     expect(result.document?.stage.name).toBe('converted');
@@ -1041,7 +1058,7 @@ describe('legacy document migration', () => {
     );
   });
 
-  test.skip('obsolete asset converter: generation-fence allocation rollback', async () => {
+  test('injected asset converter: generation-fence allocation rollback', async () => {
     // Finding: the save-back's generation fence sat BEFORE the rollback
     // scope, so a cross-realm clearDatabase landing between the fence read
     // and the save stranded the pass's allocations: the fence error
@@ -1076,6 +1093,7 @@ describe('legacy document migration', () => {
         legacyStore: legacy(null),
         lockManager: lockManager(),
         convertAssetRefs: convert,
+        rollbackAssetRefs,
       }),
     ).rejects.toThrow('storage was cleared during the mutation');
 
@@ -1089,7 +1107,7 @@ describe('legacy document migration', () => {
     expect((await documentStore.loadDocument('stage-1'))?.stage).not.toHaveProperty('description');
   });
 
-  test.skip('obsolete asset converter: birth-path allocation rollback', async () => {
+  test('injected asset converter: birth-path allocation rollback', async () => {
     // Finding: the birth path's lost-document throw (the save landed but the
     // post-save reload observed a concurrent deletion) skipped cleanup, so
     // the pass's fresh allocations stranded even though nothing durable
@@ -1131,6 +1149,7 @@ describe('legacy document migration', () => {
         legacyStore: legacy(snapshot()),
         lockManager: lockManager(),
         convertAssetRefs: convert,
+        rollbackAssetRefs,
       }),
     ).rejects.toThrow('Legacy migration lost document');
 

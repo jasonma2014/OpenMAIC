@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 
 // Opt-in integration suite: real local school DB, no model calls or payments.
 test.skip(
-  process.env.MINGKE_SCHOOL_E2E !== 'true',
+  process.env.MINGKE_SCHOOL_E2E !== 'true' || !process.env.DATABASE_URL,
   'Requires school-mode local server and database',
 );
 
@@ -19,7 +19,7 @@ test('teacher prepares, revises, publishes and reuses a course; approved student
     .route(/\/api\/(tts|chat|generate|voice|grade-quiz)(\/|\?|$)/, (route) => route.abort());
   const stamp = `mingke-e2e-${Date.now()}`;
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL ?? 'postgresql://majian@127.0.0.1:5432/openmaic',
+    connectionString: process.env.DATABASE_URL,
   });
   const studentContext = await browser.newContext();
   await studentContext.route(/\/api\/(tts|chat|generate|voice|grade-quiz)(\/|\?|$)/, (route) =>

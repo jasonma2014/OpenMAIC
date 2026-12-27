@@ -7,9 +7,9 @@ import { ensureClassCode, joinClass } from '@/lib/saas/classes';
 import { saasDbFromPool } from '@/lib/saas/db';
 import { ensureSaasSchema } from '@/lib/saas/accounts';
 
-const connectionString = 'postgresql://majian@127.0.0.1:5432/openmaic';
+const connectionString = process.env.SAAS_TEST_DATABASE_URL;
 
-describe.skipIf(process.env.CI === 'true')('local PostgreSQL SaaS schema', () => {
+describe.skipIf(!connectionString)('local PostgreSQL SaaS schema', () => {
   const pool = new Pool({ connectionString });
   const email = `saas-${Date.now()}@school.test`;
 

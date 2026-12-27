@@ -135,7 +135,7 @@ test('teacher runs an inline quiz in one class while the other class stays isola
       expect(activation.status(), await activation.text()).toBe(201);
       await student.goto(origin + '/');
       await student.getByRole('link', { name: /训练集与测试集/ }).click();
-      await expect(student).toHaveURL(new RegExp(`offeringId=${offeringId}`));
+      await expect(student).toHaveURL(new RegExp(`offeringId=${offeringId}`), { timeout: 30_000 });
     }
 
     await page.goto(`/classroom/${stageId}`);

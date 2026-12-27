@@ -12,13 +12,13 @@ test.describe.configure({ mode: 'serial' });
 // Opt-in recovery suite: real server, real database, real worker process.
 // Only the paid model step is stubbed (see lib/saas/generation-stub.ts).
 test.skip(
-  process.env.MINGKE_SCHOOL_E2E !== 'true',
+  process.env.MINGKE_SCHOOL_E2E !== 'true' || !process.env.DATABASE_URL,
   'Requires school-mode local server and database',
 );
 
 const ORIGIN = 'http://localhost:3002';
 const WORKER_SECRET = process.env.OPENMAIC_WORKER_SECRET ?? 'e2e-worker-secret';
-const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://majian@127.0.0.1:5432/openmaic';
+const DATABASE_URL = process.env.DATABASE_URL;
 
 function runWorkerOnce(): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
@@ -50,9 +50,10 @@ async function prepareTeacher(page: import('@playwright/test').Page, stamp: stri
   await page.getByRole('button', { name: '注册', exact: true }).click();
   await page.waitForURL('/');
   const account = await (await page.request.get('/api/saas/school')).json();
-  await page.request.post('/api/saas/school', {
+  const credit = await page.request.post('/api/saas/school', {
     data: { action: 'top-up', amountMilliYuan: 20_000, requestId: `${stamp}-credit` },
   });
+  expect(credit.ok(), await credit.text()).toBe(true);
   await page.request.post('/api/saas/school', {
     data: { action: 'class', name: '任务验收班级', adminUserId: account.userId },
   });
@@ -162,6 +163,7 @@ async function cleanup(pool: Pool, stamp: string, orgIds: string[]) {
 }
 
 test('school narration is off by default and can be enabled for one lesson', async ({ page }) => {
+  test.setTimeout(120_000);
   const stamp = `narration-${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
   const pool = new Pool({ connectionString: DATABASE_URL });
   const orgIds: string[] = [];

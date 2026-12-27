@@ -307,8 +307,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   // Store actions
   const setProviderConfig = useSettingsStore((state) => state.setProviderConfig);
   const setProvidersConfig = useSettingsStore((state) => state.setProvidersConfig);
-  const setTTSProvider = useSettingsStore((state) => state.setTTSProvider);
-  const setASRProvider = useSettingsStore((state) => state.setASRProvider);
   // 「启用此提供方」（授权层开关）所需的各模态 config setter
   const setImageProviderConfig = useSettingsStore((state) => state.setImageProviderConfig);
   const setVideoProviderConfig = useSettingsStore((state) => state.setVideoProviderConfig);
