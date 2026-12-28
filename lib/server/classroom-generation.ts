@@ -15,6 +15,7 @@ import {
   type AICallFn,
   type AgentInfo,
 } from '@openmaic/generation';
+import { fitPageNarration, lessonMinutes, pageNarrationBudget } from './lesson-timing';
 import { createSceneWithActions } from '@/lib/server/scene-generation';
 import { generatePBLV2Project } from '@/lib/pbl/v2/agents/planner';
 import { getDefaultAgents } from '@/lib/orchestration/registry/store';
@@ -304,6 +305,10 @@ export async function generateClassroom(
   ) {
     throw new Error('Invalid school generation draft');
   }
+  const minutes =
+    options.stageId && input.enableTTS && input.lessonBrief
+      ? lessonMinutes(input.lessonBrief.periods)
+      : undefined;
   const slidePresentation = options.stageId !== undefined && input.enableTTS === false;
 
   if (!draft)
@@ -603,13 +608,15 @@ export async function generateClassroom(
       scenesGenerated: 0,
     });
 
+    const outlineRequirements = { ...requirements };
+    if (slidePresentation) {
+      outlineRequirements.requirement +=
+        '\n\nPrepare a static slide presentation. Use only slide scenes. Present experiments as diagrams or worked examples, and present questions and explanations as ordinary slides. Do not create interactive widgets, quizzes, or project-based learning scenes.';
+    } else if (minutes) {
+      outlineRequirements.requirement += `\n\nPlan for ${minutes} minutes of normal-speed narration in total, excluding learner response time. Aim for about ${Math.ceil(minutes)} scenes. Keep each scene focused on what can be explained in its time share. Reserve only brief spoken introductions for quizzes and projects.`;
+    }
     const outlinesResult = await generateSceneOutlinesFromRequirements(
-      slidePresentation
-        ? {
-            ...requirements,
-            requirement: `${requirement}\n\nPrepare a static slide presentation. Use only slide scenes. Present experiments as diagrams or worked examples, and present questions and explanations as ordinary slides. Do not create interactive widgets, quizzes, or project-based learning scenes.`,
-          }
-        : requirements,
+      outlineRequirements,
       pdfText,
       undefined,
       aiCall,
@@ -630,6 +637,9 @@ export async function generateClassroom(
     await options.saveDraft?.({ plan, scenes: [], nextIndex: 0 });
   }
   const { languageDirective, courseTitle, outlines: generatedOutlines } = plan;
+  const chineseNarration = /\p{Script=Han}/u.test(
+    [courseTitle, ...generatedOutlines.map((page) => page.title)].join(' '),
+  );
   // Enforce the format even when the model ignores the prompt.
   const outlines = slidePresentation
     ? generatedOutlines.map((outline) => ({ ...outline, type: 'slide' as const }))
@@ -797,9 +807,21 @@ export async function generateClassroom(
 
       if (!savedContent) await savePage(index, content);
       const actionsAiCall = await getSceneActionsAiCall();
-      const actions = await withGenerationRetry(
+      const budget = minutes
+        ? pageNarrationBudget(
+            minutes,
+            outlines.slice(index),
+            store.getState().scenes,
+            chineseNarration,
+          )
+        : undefined;
+      const timedCall: AICallFn = budget
+        ? (system, user, images) =>
+            actionsAiCall(system + '\n\n' + budget.instruction, user, images)
+        : actionsAiCall;
+      let actions = await withGenerationRetry(
         () =>
-          generateSceneActions(safeOutline, content, actionsAiCall, {
+          generateSceneActions(safeOutline, content, timedCall, {
             agents,
             languageDirective,
           }),
@@ -808,6 +830,14 @@ export async function generateClassroom(
           onRetry: (event) => reportSceneRetry('actions', event),
         },
       );
+      if (budget) {
+        try {
+          actions = await fitPageNarration(actions, budget, actionsAiCall);
+        } catch (error) {
+          if (isAbortError(error) || isProviderQuotaExhausted(error)) throw error;
+          log.warn('Narration timing edit failed; keeping the original script for this scene');
+        }
+      }
       log.info(`Scene "${safeOutline.title}": ${actions.length} actions`);
 
       const sceneId = createSceneWithActions(safeOutline, content, actions, api);

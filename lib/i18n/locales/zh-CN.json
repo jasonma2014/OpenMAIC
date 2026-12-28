@@ -1054,7 +1054,7 @@
     "extraDetails": "补充信息",
     "gradeExample": "如：大二或研一",
     "textbookExample": "如：《材料科学基础》第 3 章",
-    "periodsExample": "可填 2 课时或 90 分钟",
+    "periodsExample": "如 5 分钟微课、90 分钟或 2 课时（每课时按 45 分钟）",
     "baselineExample": "如：学过晶体结构，还不熟悉晶界",
     "objectivesExample": "如：能解释晶界对材料强度的影响",
     "topicExample": "如：讲解晶界与材料强度。用两块晶粒大小不同的钢板做对比，最后出一道判断题。",

@@ -682,6 +682,46 @@ describe('classroom scene generation retries', () => {
     }
   });
 
+  it('fits narration to the teacher’s minutes before saving the draft and calling TTS', async () => {
+    const { generateClassroom } = await import('@/lib/server/classroom-generation');
+    const saveDraft = vi.fn();
+    mocks.generateSceneOutlinesFromRequirements.mockResolvedValueOnce({
+      success: true,
+      data: { languageDirective: 'Use Chinese.', outlines: [{ ...outline, title: '低温钢' }] },
+    });
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateSceneActions.mockImplementationOnce(async (_, __, call) => {
+      await call('Write the script', 'Lesson');
+      return [{ id: 'voice', type: 'speech', text: '钢'.repeat(2555) }];
+    });
+    const corrected = '讲'.repeat(1454) + '。';
+    mocks.callLLM.mockResolvedValueOnce({ text: 'draft' }).mockResolvedValueOnce({
+      text: JSON.stringify([corrected]),
+    });
+    await generateClassroom(
+      {
+        requirement: '介绍低温钢',
+        lessonBrief: {
+          grade: '大三',
+          textbook: '',
+          periods: '5 分钟微课',
+          objectives: '选材',
+          baseline: '',
+        },
+        enableTTS: true,
+      },
+      { stageId: 'timed', baseUrl: 'http://localhost', saveDraft },
+    );
+    expect(mocks.generateSceneOutlinesFromRequirements.mock.calls[0][0].requirement).toContain(
+      '5 minutes of normal-speed narration',
+    );
+    expect(mocks.callLLM.mock.calls[0][0].messages[0].content).toContain('1455 Chinese characters');
+    const speech = { id: 'voice', type: 'speech', text: corrected };
+    expect(saveDraft.mock.calls.at(-1)?.[0].scenes[0].actions).toEqual([speech]);
+    expect(mocks.generateTTSForClassroom).toHaveBeenCalledTimes(1);
+    expect(mocks.generateTTSForClassroom.mock.calls[0][0][0].actions).toEqual([speech]);
+  });
+
   it('renders interactive and quiz outlines as slides for a school lesson without narration', async () => {
     mocks.generateSceneOutlinesFromRequirements.mockResolvedValueOnce({
       success: true,
