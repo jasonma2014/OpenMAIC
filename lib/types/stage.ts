@@ -36,7 +36,7 @@ export type {
 } from '@openmaic/dsl';
 
 export interface Stage extends DslStage {
-  /** Whether playback may automatically synthesize missing cloud narration. */
+  /** Whether playback may synthesize missing narration in the browser or via a cloud provider. */
   autoSynthesizeNarration?: boolean;
 }
 

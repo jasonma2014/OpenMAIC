@@ -628,6 +628,11 @@ export class PlaybackEngine {
           .then(async (audioStarted) => {
             if (!this.isCurrentGeneration(generation)) return;
             if (audioStarted) return;
+            // Recorded-only lessons must not switch voices when an asset is unavailable.
+            if (this.callbacks.canAutoSynthesizeNarration?.() === false) {
+              scheduleReadingTimer();
+              return;
+            }
             const synthesized = await this.synthesizeMissingNarration(speechAction, generation);
             if (!this.isCurrentGeneration(generation)) return;
             if (synthesized) return;
@@ -779,7 +784,7 @@ export class PlaybackEngine {
     speechAction: SpeechAction,
     generation: number,
   ): Promise<boolean> {
-    if (this.callbacks.canAutoSynthesizeNarration?.() === false || !speechAction.text.trim()) {
+    if (!speechAction.text.trim()) {
       return false;
     }
     const settings = useSettingsStore.getState();

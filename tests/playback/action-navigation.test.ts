@@ -505,6 +505,52 @@ describe('PlaybackEngine action navigation', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
+  it('respects a recorded lesson’s opt-out even when the selected browser voice is enabled', async () => {
+    vi.useFakeTimers();
+    const prior = useSettingsStore.getState();
+    const speak = vi.fn();
+    vi.stubGlobal('window', {
+      speechSynthesis: {
+        speak,
+        cancel: vi.fn(),
+        getVoices: () => [{ voiceURI: 'v1', lang: 'zh-CN' }],
+      },
+    });
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        constructor(public text: string) {}
+      },
+    );
+    useSettingsStore.setState({
+      ttsEnabled: true,
+      ttsProviderId: 'browser-native-tts',
+      ttsProvidersConfig: {
+        ...prior.ttsProvidersConfig,
+        'browser-native-tts': { ...prior.ttsProvidersConfig['browser-native-tts'], enabled: true },
+      },
+    });
+    try {
+      const { engine: actionEngine } = createActionEngine();
+      const { player } = createAudioPlayer(async () => false);
+      const onComplete = vi.fn();
+      const engine = new PlaybackEngine(
+        [scene([{ ...speech('a', '低温钢。'), audioId: 'recorded-clip' } as Action])],
+        actionEngine,
+        player,
+        { canAutoSynthesizeNarration: () => false, onComplete },
+      );
+      engine.start();
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(player.play).toHaveBeenCalledWith('recorded-clip', undefined);
+      expect(speak).not.toHaveBeenCalled();
+      expect(onComplete).toHaveBeenCalledOnce();
+    } finally {
+      useSettingsStore.setState(prior);
+    }
+  });
+
   it('browser TTS callbacks are generation-token guarded', async () => {
     const spoken: Array<{ onend?: () => void; onerror?: (event: { error: string }) => void }> = [];
     vi.stubGlobal(
