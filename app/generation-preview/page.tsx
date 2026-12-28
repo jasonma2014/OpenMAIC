@@ -1383,9 +1383,12 @@ function GenerationPreviewContent() {
           });
         }}
         initialNarration={session.schoolNarrationEnabled === true}
-        onPrepared={async (schoolLesson, schoolNarrationEnabled) => {
+        onSubmit={async (details, schoolNarrationEnabled) => {
+          const schoolLesson = await startSchoolLessonGeneration(details, {
+            ...session,
+            schoolNarrationEnabled,
+          });
           const nextSession = { ...session, schoolLesson, schoolNarrationEnabled };
-          await startSchoolLessonGeneration(schoolLesson.stageId, nextSession);
           persistSession(nextSession);
           clearSubmittedDraft(nextSession);
         }}

@@ -369,9 +369,17 @@ test('long requirements survive class selection, back, failed submit and retry',
       json: { stageId: 'test-draft', orgId: admin.orgId, classGroupId: 'class-1' },
     });
   });
-  await page.route('**/api/extract-document', (r) =>
-    r.fulfill({ json: { data: { text: '测试材料' } } }),
-  );
+  let extracts = 0;
+  await page.route('**/api/extract-document', async (r) => {
+    const form = await new Response(r.request().postDataBuffer(), {
+      headers: r.request().headers(),
+    }).formData();
+    expect(form.get('textOnly')).toBe('true');
+    extracts++;
+    return extracts === 1
+      ? r.fulfill({ status: 500, json: { error: 'Invalid string length' } })
+      : r.fulfill({ json: { data: { text: '测试材料' } } });
+  });
   await page.route('**/api/saas/lessons/test-draft/generation', (r) => {
     if (r.request().method() === 'GET')
       return r.fulfill({ json: { job: { status: 'queued', progress: 0 } } });
@@ -409,6 +417,10 @@ test('long requirements survive class selection, back, failed submit and retry',
   await expect(title).toHaveValue('钢的选材');
   await expect(page.getByLabel('课程科目')).toHaveValue('工程材料及性能');
   await expect(start).toBeEnabled();
+  await start.click();
+  await expect(page.getByText('《钢.pdf》解析失败：解析结果过大，请联系管理员')).toBeVisible();
+  expect(titles).toEqual([]);
+  expect(requests).toEqual([]);
   await start.click();
   await expect(page.getByText('模拟提交失败')).toBeVisible();
   await page.goBack();

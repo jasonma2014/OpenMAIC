@@ -2,16 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import type { SchoolLessonDetails } from '@/lib/saas/client-generation';
 import type { LessonSelection } from '@/lib/saas/preparation-draft';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { DeskAccount } from '@/lib/saas/desk';
-
-export interface SchoolLesson {
-  stageId: string;
-  orgId: string;
-  classGroupId: string;
-}
 
 export function LessonClassPicker({
   title: suggestedTitle,
@@ -19,14 +14,14 @@ export function LessonClassPicker({
   selection,
   onEdit,
   initialNarration = false,
-  onPrepared,
+  onSubmit,
 }: {
   title: string;
   initialGrade: string;
   selection?: LessonSelection;
   onEdit: (change: LessonSelection & { grade?: string; narration?: boolean }) => void;
   initialNarration?: boolean;
-  onPrepared: (lesson: SchoolLesson, enableTTS: boolean) => void | Promise<void>;
+  onSubmit: (details: SchoolLessonDetails, enableTTS: boolean) => Promise<void>;
 }) {
   const [desk, setDesk] = useState<DeskAccount | null>(null);
   const title = selection?.title ?? suggestedTitle;
@@ -142,20 +137,10 @@ export function LessonClassPicker({
           setPending(true);
           setError('');
           try {
-            const response = await fetch('/api/saas/school', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                action: 'prepare-lesson',
-                classGroupId: selectedClass,
-                title: title.trim(),
-                grade,
-                subject,
-              }),
-            });
-            const body = await response.json();
-            if (!response.ok) throw new Error(body.error || '创建课程失败');
-            await onPrepared(body, enableTTS);
+            await onSubmit(
+              { classGroupId: selectedClass, title: title.trim(), grade, subject },
+              enableTTS,
+            );
           } catch (err) {
             setError(err instanceof Error ? err.message : '创建课程失败');
           } finally {

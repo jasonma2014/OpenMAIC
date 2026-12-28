@@ -49,6 +49,7 @@ interface ExtractSource {
 
 /** Provider configuration fields the client already sends on both forms. */
 interface ExtractRequestConfig {
+  textOnly?: boolean;
   providerId?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -398,6 +399,7 @@ async function runExtraction(
   const managedAliCreds =
     managed && provider.id === 'alidocmind' ? resolveManagedAliDocMindCredentials() : undefined;
   const config = {
+    textOnly: requestConfig.textOnly,
     providerId: provider.id,
     apiKey: isPdfProviderId(provider.id)
       ? resolvePDFApiKey(provider.id, managed ? undefined : requestConfig.apiKey || undefined)
@@ -423,6 +425,24 @@ async function runExtraction(
     config,
   });
   const result = documentArtifactToParsedPdfContent(artifact);
+
+  // Some extractors still supply images. Never serialize their duplicate base64
+  // payloads (images, imageMapping and pdfImages) for a text-only caller.
+  if (requestConfig.textOnly) {
+    return apiSuccess({
+      data: {
+        text: result.text,
+        images: [],
+        metadata: {
+          pageCount: result.metadata?.pageCount ?? 0,
+          fileName,
+          fileSize,
+          mimeType,
+          parser: result.metadata?.parser ?? provider.id,
+        },
+      },
+    });
+  }
 
   const resultWithMetadata: ParsedPdfContent = {
     ...result,
@@ -459,6 +479,7 @@ export async function POST(req: NextRequest) {
       const formData = await req.formData();
       const documentFile = (formData.get('file') || formData.get('pdf')) as File | null;
       requestConfig = {
+        textOnly: formData.get('textOnly') === 'true',
         providerId: (formData.get('providerId') as string | null) ?? undefined,
         apiKey: (formData.get('apiKey') as string | null) ?? undefined,
         baseUrl: (formData.get('baseUrl') as string | null) ?? undefined,

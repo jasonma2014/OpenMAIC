@@ -34,6 +34,7 @@ vi.mock('@/lib/persistence/resolve-server-asset', () => ({
 
 async function postExtractDocument(input: {
   file: File;
+  textOnly?: boolean;
   providerId?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -41,6 +42,7 @@ async function postExtractDocument(input: {
   const { POST } = await import('@/app/api/extract-document/route');
   const formData = new FormData();
   formData.append('file', input.file);
+  if (input.textOnly) formData.set('textOnly', 'true');
   if (input.providerId) formData.append('providerId', input.providerId);
   if (input.apiKey) formData.append('apiKey', input.apiKey);
   if (input.baseUrl) formData.append('baseUrl', input.baseUrl);
@@ -76,6 +78,38 @@ describe('POST /api/extract-document', () => {
     delete process.env.PDF_MINERU_BASE_URL;
     delete process.env.PDF_MINERU_API_KEY;
   });
+
+  it('keeps text and page count without serializing repeated PDF images only when requested', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const { default: sharp } = await import('sharp');
+    const pdf = await PDFDocument.create();
+    const image = await pdf.embedJpg(
+      await sharp({ create: { width: 120, height: 120, channels: 3, background: 'white' } })
+        .jpeg()
+        .toBuffer(),
+    );
+    for (const label of ['Steel', 'Alloy']) {
+      const page = pdf.addPage();
+      page.drawImage(image);
+      page.drawText(label);
+    }
+    const file = new File([new Uint8Array(await pdf.save())], 'slides.pdf', {
+      type: 'application/pdf',
+    });
+    const read = async (textOnly: boolean) => {
+      const res = await postExtractDocument({ file, providerId: 'unpdf', textOnly });
+      expect(res.status).toBe(200);
+      return (await res.json()).data;
+    };
+    const full = await read(false);
+    expect(full.images.length).toBeGreaterThan(0);
+    const compact = await read(true);
+    expect(compact.text).toBe(full.text);
+    expect(compact.text).toContain('Alloy');
+    expect(compact.metadata.pageCount).toBe(2);
+    expect(compact.images).toEqual([]);
+    expect(JSON.stringify(compact)).not.toContain('data:image/');
+  }, 15000);
 
   it('returns 400 for unsupported course material MIME types', async () => {
     const res = await postExtractDocument({
