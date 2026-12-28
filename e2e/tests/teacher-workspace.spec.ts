@@ -437,3 +437,76 @@ test('long requirements survive class selection, back, failed submit and retry',
   await page.goto('/');
   await expect(topic).toHaveValue('');
 });
+
+for (const missingStore of ['none', 'local', 'session']) {
+  test(`replace one attachment after second-page error (missing store: ${missingStore})`, async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    const file = (name: string) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n'),
+    });
+    const start = page.getByRole('button', { name: '开始备课' });
+    const upload = page.getByLabel('上传教材附件');
+    const title = page.getByLabel('课程名', { exact: true });
+    const back = page.getByRole('link', { name: '返回修改备课信息' });
+    const fields = {
+      topic: '特殊性能钢',
+      grade: '大三',
+      objectives: '能依据工况选择材料',
+      periods: '45 分钟',
+      baseline: '大学化学',
+      textbook: '工程材料及性能',
+    };
+    const files: string[] = [];
+    await page.route('**/api/extract-document', async (route) => {
+      const req = route.request();
+      const form = await new Response(req.postDataBuffer(), { headers: req.headers() }).formData();
+      const name = (form.get('file') as File).name;
+      files.push(name);
+      return name === '原件.pdf'
+        ? route.fulfill({ status: 500, json: { error: '测试解析失败' } })
+        : route.fulfill({ json: { data: { text: '材料' } } });
+    });
+    await page.goto('/');
+    await page.getByText('补充信息（选填）').click();
+    for (const [id, value] of Object.entries(fields))
+      await page.locator('#lesson-' + id).fill(value);
+    await upload.setInputFiles([file('大纲.pdf'), file('原件.pdf')]);
+    await start.click();
+    await title.fill('钢的选材');
+    await page.getByLabel('课程科目').fill('工程材料');
+    await page.getByLabel('生成旁白音频').check();
+    await start.click();
+    await expect(page.getByText(/测试解析失败/)).toBeVisible();
+    if (missingStore === 'session')
+      await page.evaluate(() => sessionStorage.removeItem('generationSession'));
+    if (missingStore === 'local')
+      await page.evaluate(() =>
+        localStorage.removeItem(JSON.parse(sessionStorage.getItem('generationSession')!).draftKey),
+      );
+    await back.click();
+    const checkFields = async () => {
+      for (const [id, value] of Object.entries(fields))
+        await expect(page.locator('#lesson-' + id)).toHaveValue(value, { timeout: 8000 });
+      await expect(page.getByText('旁白已开启')).toBeVisible();
+      await expect(page.getByText('大纲.pdf', { exact: true })).toBeVisible();
+    };
+    await checkFields();
+    await page.getByRole('button', { name: '移除文件 原件.pdf' }).click();
+    await upload.setInputFiles(file('替换.pdf'));
+    await checkFields();
+    await start.click();
+    await expect(title).toHaveValue('钢的选材');
+    await expect(page.getByLabel('课程科目')).toHaveValue('工程材料');
+    await back.click();
+    await page.waitForURL('/');
+    await page.reload();
+    await checkFields();
+    await expect(page.getByText('替换.pdf', { exact: true })).toBeVisible();
+    await expect(page.getByText('原件.pdf', { exact: true })).toHaveCount(0);
+    expect(files).toEqual(['大纲.pdf', '原件.pdf']);
+  });
+}

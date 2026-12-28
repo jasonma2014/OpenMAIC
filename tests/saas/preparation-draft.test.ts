@@ -3,6 +3,7 @@ import {
   clearSubmittedDraft,
   lessonTitle,
   pendingPreparation,
+  readPreparationDraft,
   teacherDraftKey,
 } from '@/lib/saas/preparation-draft';
 
@@ -43,4 +44,26 @@ it('an accepted job does not clear newer changes in another tab', () => {
   expect(removeItem).not.toHaveBeenCalled();
   clearSubmittedDraft(session);
   expect(removeItem).toHaveBeenCalledWith(draftKey);
+});
+
+it.each([
+  '{',
+  JSON.stringify({ savedAt: 'later', handoffId: 'other', fields: { requirement: 'other' } }),
+])('recovers this tab when the shared draft is corrupt or replaced (%s)', (local) => {
+  const key = teacherDraftKey('a', 'b');
+  const saved = {
+    draftKey: key,
+    sessionId: 'first',
+    draftSavedAt: 'now',
+    requirements: { requirement: 'steel', lessonBrief: { grade: '大三' } },
+    documentSources: [{ id: 'pdf', name: 'steel.pdf' }],
+  };
+  vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify(saved) });
+  vi.stubGlobal('localStorage', { getItem: (k: string) => (k === key ? local : null) });
+  expect(readPreparationDraft(key)).toMatchObject({
+    fields: { requirement: 'steel', grade: '大三' },
+    fileIds: ['pdf'],
+    files: ['steel.pdf'],
+  });
+  expect(readPreparationDraft(teacherDraftKey('a', 'another'))).toBeUndefined();
 });

@@ -22,7 +22,12 @@ import { isQwenCloneVoice, resolveTTSModelForVoice } from '@/lib/audio/constants
 import { isTTSProviderEnabled } from '@/lib/audio/provider-enablement';
 import { useAllVoiceProfiles } from '@/lib/audio/voxcpm-voices';
 import { LessonQuote } from '@/components/saas/lesson-quote';
-import { clearSubmittedDraft, lessonTitle, teacherDraftKey } from '@/lib/saas/preparation-draft';
+import {
+  clearSubmittedDraft,
+  lessonTitle,
+  savePickerEdits,
+  teacherDraftKey,
+} from '@/lib/saas/preparation-draft';
 import { LessonClassPicker } from '@/components/saas/lesson-class-picker';
 import { SchoolGenerationProgress } from '@/components/saas/school-generation-progress';
 import { useSaasMode } from '@/components/saas/saas-mode';
@@ -1372,7 +1377,7 @@ function GenerationPreviewContent() {
         initialGrade={brief?.grade ?? ''}
         selection={session.selection}
         onEdit={({ grade, narration, ...selection }) => {
-          persistSession({
+          const edited = {
             ...session,
             selection: { ...session.selection, ...selection },
             schoolNarrationEnabled: narration ?? session.schoolNarrationEnabled,
@@ -1380,7 +1385,9 @@ function GenerationPreviewContent() {
               grade !== undefined && brief
                 ? { ...session.requirements, lessonBrief: { ...brief, grade } }
                 : session.requirements,
-          });
+          };
+          persistSession(edited);
+          savePickerEdits(edited);
         }}
         initialNarration={session.schoolNarrationEnabled === true}
         onSubmit={async (details, schoolNarrationEnabled) => {

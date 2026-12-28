@@ -50,6 +50,7 @@ import type {
 } from '@/lib/types/generation';
 import {
   pendingPreparation,
+  readPreparationDraft,
   teacherDraftKey,
   type LessonSelection,
 } from '@/lib/saas/preparation-draft';
@@ -483,7 +484,7 @@ function TeacherHomeForm() {
     draftReady.current = true;
     const brief = session.account.lessonBrief;
     try {
-      const value = JSON.parse(localStorage.getItem(draftKey) ?? 'null');
+      const value = readPreparationDraft(draftKey);
       if (value && typeof value.savedAt === 'string' && !changed.current) {
         const fields = { ...initialFormState };
         for (const key of [
@@ -496,14 +497,12 @@ function TeacherHomeForm() {
         fields.interactiveMode = value.fields?.interactiveMode === true;
         const pending = pendingPreparation(draftKey, value.handoffId);
         handoff.current = pending?.sessionId;
-        selection.current = pending?.selection;
+        selection.current = pending?.selection ?? value.selection;
         const fromPicker = pending && value.savedAt === pending.draftSavedAt;
         if (fromPicker && pending.requirements.lessonBrief)
           fields.grade = pending.requirements.lessonBrief.grade;
         setNarrationOn(
-          fromPicker
-            ? pending.schoolNarrationEnabled === true
-            : !!pending && value.narrationOn === true,
+          fromPicker ? pending.schoolNarrationEnabled === true : value.narrationOn === true,
         );
         setForm(fields);
         setDraftTime(value.savedAt);
@@ -511,8 +510,10 @@ function TeacherHomeForm() {
           ? value.files.filter((f: unknown) => typeof f === 'string')
           : [];
         setMissing(names);
-        if (pending?.documentSources?.length && names.length) {
-          const sources = pending.documentSources;
+        const sources: SessionDocumentSource[] =
+          pending?.documentSources ??
+          (Array.isArray(value.documentSources) ? value.documentSources : []);
+        if (sources.length && names.length) {
           setRestoringFiles(true);
           void Promise.all(
             names.map(async (name, index) => {
@@ -561,7 +562,7 @@ function TeacherHomeForm() {
       );
   }, [draftKey, session]);
   const saveDraft = useCallback(
-    (savedAt: string, handoffId?: string) => {
+    (savedAt: string, handoffId?: string, sources?: SessionDocumentSource[]) => {
       const { courseMaterials, ...fields } = form;
       localStorage.setItem(
         draftKey,
@@ -569,6 +570,15 @@ function TeacherHomeForm() {
           savedAt,
           fields,
           handoffId,
+          selection: selection.current,
+          documentSources:
+            sources ??
+            courseMaterials.flatMap(({ id, name, size, type, lastModified, order }) => {
+              const storageKey = storedFiles.current.get(id);
+              return storageKey
+                ? [{ id, name, size, mimeType: type, lastModified, order, storageKey }]
+                : [];
+            }),
           narrationOn,
           files: [...missing, ...courseMaterials.map((m) => m.name)],
           fileIds: [...missing.map(() => null), ...courseMaterials.map((m) => m.id)],
@@ -814,8 +824,13 @@ function TeacherHomeForm() {
         currentStep: 'generating' as const,
         schoolNarrationEnabled: narrationOn,
       };
-      saveDraft(draftSavedAt, sessionState.sessionId);
       sessionStorage.setItem('generationSession', JSON.stringify(sessionState));
+      try {
+        saveDraft(draftSavedAt, sessionState.sessionId, documentSources);
+      } catch {
+        // The in-tab handoff can restore the form even when local storage is full.
+        setDraftTime('failed');
+      }
       changed.current = false;
       router.push('/generation-preview');
     } catch (err) {
