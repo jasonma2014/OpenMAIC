@@ -1,3 +1,7 @@
+import { PDFDocument } from 'pdf-lib';
+import { Document, Packer, Paragraph } from 'docx';
+import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { test, expect as baseExpect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { Pool } from 'pg';
@@ -161,6 +165,179 @@ async function cleanup(pool: Pool, stamp: string, orgIds: string[]) {
   );
   await pool.query('DELETE FROM saas_users WHERE email = $1', [`${stamp}@school.test`]);
 }
+
+test('mixed lesson attachments survive individual failures and reach the generation job in order', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(25_000);
+  const stamp = `materials-${Date.now()}`;
+  const pool = new Pool({ connectionString: DATABASE_URL });
+  const orgIds: string[] = [];
+  try {
+    const { account, classGroupId } = await prepareTeacher(page, stamp);
+    orgIds.push(account.orgId);
+    await page.reload();
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText('Surface energy and contact angle', { x: 50, y: 700 });
+    const slides = {
+      name: '表面能课件.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(await pdf.save()),
+    };
+    const legacy = {
+      name: '教学大纲.doc',
+      mimeType: 'application/msword',
+      buffer: await readFile('e2e/fixtures/test-data/legacy-outline.doc'),
+    };
+    const notes = {
+      name: '课堂讲义.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      buffer: await Packer.toBuffer(
+        new Document({ sections: [{ children: [new Paragraph('比较液滴在玻璃与蜡面上的形状')] }] }),
+      ),
+    };
+    const graphic = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 850;
+      canvas.height = 300;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, 850, 300);
+      ctx.font = '42px sans-serif';
+      ctx.fillStyle = '#172554';
+      ctx.fillText('接触角 θ 与润湿性', 220, 80);
+      ctx.fillText('角度减小', 100, 210);
+      ctx.fillText('润湿增强', 560, 210);
+      ctx.fillRect(320, 187, 172, 6);
+      ctx.beginPath();
+      ctx.moveTo(490, 170);
+      ctx.lineTo(530, 190);
+      ctx.lineTo(490, 210);
+      ctx.fill();
+      return canvas.toDataURL().split(',')[1];
+    });
+    const diagram = {
+      name: '润湿示意图.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(graphic, 'base64'),
+    };
+    // Only opt into a configured vision endpoint on an isolated school server.
+    // The default suite is offline and must not send images to a paid model.
+    const visionEnabled = process.env.MATERIAL_VISION_E2E === 'true';
+    if (!visionEnabled) {
+      // Browser interceptors can omit multipart file bodies. The image is fourth
+      // in this ordered batch. APIRequestContext uploads bypass page routing.
+      let requestIndex = 0;
+      await page.route('**/api/extract-document', async (route) => {
+        requestIndex += 1;
+        if (requestIndex !== 4) return route.continue();
+        await route.fulfill({
+          json: { success: true, data: { text: '模拟识别：接触角 θ，箭头由角度减小指向润湿增强' } },
+        });
+      });
+    }
+    for (const [file, expected] of [
+      [slides, 'Surface energy'],
+      [legacy, '毛细现象'],
+      [notes, '蜡面'],
+    ] as const) {
+      const response = await page.request.post('/api/extract-document', {
+        headers: { 'x-class-group-id': classGroupId },
+        multipart: { purpose: 'school-lesson', file },
+      });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      expect((await response.json()).data.text).toContain(expected);
+    }
+    if (visionEnabled) {
+      const jpg = await sharp(diagram.buffer).jpeg().toBuffer();
+      const imageResponse = await page.request.post('/api/extract-document', {
+        headers: { 'x-class-group-id': classGroupId },
+        multipart: {
+          purpose: 'school-lesson',
+          file: { name: '单份示意图.jpeg', mimeType: 'image/jpeg', buffer: jpg },
+        },
+      });
+      expect(imageResponse.ok(), await imageResponse.text()).toBeTruthy();
+      const transcription = (await imageResponse.json()).data.text;
+      expect(transcription).toContain('接触角');
+      expect(transcription).toMatch(/箭头|→|⟶|指向|➡|->/);
+    }
+    await page.locator('#lesson-topic').fill('材料表面与界面');
+    await page.getByLabel('年级').fill('大三');
+    await page.getByLabel('教学目标').fill('学生能解释接触角和润湿性的关系');
+    const upload = page.getByLabel('上传教材附件', { exact: true });
+    await upload.setInputFiles([
+      slides,
+      { ...legacy, buffer: Buffer.from('bad') },
+      notes,
+      diagram,
+      { name: '过期资料.txt', mimeType: 'text/plain', buffer: Buffer.from('REMOVED_SOURCE') },
+    ]);
+    await expect(page.getByText(notes.name)).toBeVisible();
+    if (process.env.MATERIAL_EVIDENCE && visionEnabled)
+      await page.screenshot({ path: 'docs/evidence/u21g-mixed.png', fullPage: true });
+    await page.getByRole('button', { name: '开始备课' }).click();
+    await expect(page.getByRole('region', { name: '教材附件核对' })).toBeVisible();
+    const start = page.getByRole('button', { name: '开始备课', exact: true });
+    const uploads: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().endsWith('/extract-document')) uploads.push(req.url());
+    });
+    await page.getByRole('button', { name: '解析并核对附件' }).click();
+    await expect(page.getByText(/教学大纲.doc：文件与 Word 格式不符/)).toBeVisible({
+      timeout: 20_000,
+    });
+    const ready = page.getByText(/已解析 ·/);
+    await expect(page.getByRole('button', { name: '重试解析并开始备课' })).toBeEnabled({
+      timeout: 100_000,
+    });
+    await expect(ready).toHaveCount(4);
+    await ready.nth(2).click();
+    await expect(
+      page.getByRole('region', { name: '教材附件核对' }).getByText(/润湿增强/),
+    ).toBeVisible();
+    expect(
+      (await pool.query('SELECT * FROM saas_lessons WHERE org_id = $1', [account.orgId])).rowCount,
+    ).toBe(0);
+    if (process.env.MATERIAL_EVIDENCE && visionEnabled)
+      await page.screenshot({ path: 'docs/evidence/u21g-retry.png', fullPage: true });
+    await page.getByRole('button', { name: '移除 过期资料.txt' }).click();
+    const replaceWord = page.getByLabel('重新上传 教学大纲.doc', { exact: true });
+    await expect(replaceWord).toBeEnabled();
+    await replaceWord.setInputFiles(legacy);
+    await expect(page.getByText(/教学大纲.doc：/)).toHaveCount(0);
+    await page.getByRole('button', { name: '解析并核对附件' }).click();
+    await expect(ready).toHaveCount(4);
+    await expect(page.getByText(/毛细现象/)).toBeAttached();
+    if (process.env.MATERIAL_EVIDENCE && visionEnabled) {
+      await ready.nth(1).click();
+      await page.screenshot({ path: 'docs/evidence/u21g-replaced.png', fullPage: true });
+    }
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith('/generation') && r.request().method() === 'POST',
+      ),
+      start.click(),
+    ]);
+    expect(response.status(), await response.text()).toBe(202);
+    expect(uploads).toHaveLength(6);
+    const stageId = (await response.json()).job.stageId;
+    const saved = await pool.query(
+      "SELECT input->'pdfContent'->>'text' AS text FROM saas_generation_jobs WHERE stage_id=$1",
+      [stageId],
+    );
+    const text = saved.rows[0].text;
+    expect(text).toMatch(
+      /Surface energy[\s\S]*毛细现象[\s\S]*蜡面[\s\S]*接触角[\s\S]*(箭头|→|⟶|指向|➡|->)/,
+    );
+    expect(text).not.toContain('REMOVED_SOURCE');
+    await expect(page.getByRole('link', { name: '预览并修改这节课' })).toBeVisible();
+  } finally {
+    await cleanup(pool, stamp, orgIds);
+    await pool.end();
+  }
+});
 
 test('school narration is off by default and can be enabled for one lesson', async ({ page }) => {
   test.setTimeout(120_000);

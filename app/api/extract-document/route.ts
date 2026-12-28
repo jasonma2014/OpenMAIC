@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isSchoolImage, isSchoolWord } from '@/lib/document/school-materials';
+import {
+  extractTeacherMaterial,
+  MaterialParseError,
+} from '@/lib/document/extractors/teacher-material';
 import { guardSaasAction, holdSaasOrg } from '@/lib/saas/guard';
 import { documentExtractConfigForRequest } from '@/lib/saas/platform-providers';
 import {
@@ -513,6 +518,25 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (
+        formData.get('purpose') === 'school-lesson' &&
+        (isSchoolImage(mimeType) || isSchoolWord(mimeType))
+      ) {
+        try {
+          const text = await extractTeacherMaterial(
+            Buffer.from(await documentFile.arrayBuffer()),
+            mimeType,
+            req.signal,
+          );
+          return apiSuccess({ data: { text } });
+        } catch (error) {
+          return apiError(
+            'PARSE_FAILED',
+            422,
+            error instanceof MaterialParseError ? error.message : '教材解析失败，请重新上传。',
+          );
+        }
+      }
       source = {
         fileName: documentFile.name,
         fileSize: documentFile.size,

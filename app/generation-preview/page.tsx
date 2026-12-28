@@ -1390,12 +1390,28 @@ function GenerationPreviewContent() {
           savePickerEdits(edited);
         }}
         initialNarration={session.schoolNarrationEnabled === true}
-        onSubmit={async (details, schoolNarrationEnabled) => {
-          const schoolLesson = await startSchoolLessonGeneration(details, {
+        materials={session.pdfText ? [] : resolveSessionDocumentSources(session)}
+        onMaterialsChange={(documentSources) => {
+          const edited = { ...session, documentSources };
+          savePickerEdits(edited);
+          persistSession({
+            ...session,
+            documentSources,
+            pdfStorageKey: documentSources[0]?.storageKey,
+            pdfFileName: documentSources[0]?.name,
+            documentMimeType: documentSources[0]?.mimeType,
+            pdfImages: [],
+            pdfText: '',
+          });
+        }}
+        onSubmit={async (details, schoolNarrationEnabled, extractedText) => {
+          const prepared = {
             ...session,
             schoolNarrationEnabled,
-          });
-          const nextSession = { ...session, schoolLesson, schoolNarrationEnabled };
+            pdfText: extractedText || session.pdfText,
+          };
+          const schoolLesson = await startSchoolLessonGeneration(details, prepared);
+          const nextSession = { ...prepared, schoolLesson };
           persistSession(nextSession);
           clearSubmittedDraft(nextSession);
         }}

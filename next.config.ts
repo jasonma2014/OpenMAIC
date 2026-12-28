@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
   },
   output: process.env.VERCEL ? undefined : 'standalone',
   outputFileTracingIncludes: {
+    '/api/extract-document': [
+      'lib/document/extractors/word-worker.mjs',
+      'node_modules/word-extractor/**',
+      'node_modules/.pnpm/word-extractor@*/node_modules/**',
+      'node_modules/.pnpm/{saxes@5.*,xmlchars@*,yauzl@2.*,fd-slicer@*,pend@*,buffer-crc32@*}/node_modules/**',
+    ],
     '/*': [
       'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',

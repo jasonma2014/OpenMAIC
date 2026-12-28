@@ -1,6 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSettingsStore } from '@/lib/store/settings';
+import {
+  materialIssue,
+  schoolMaterialMime,
+  SCHOOL_MATERIAL_EXTENSIONS,
+  isSchoolImage,
+} from '@/lib/document/school-materials';
+import { getAcceptStringForProviders } from '@/lib/document/mime';
+import { deleteDocumentBlob, storeDocumentBlob } from '@/lib/utils/image-storage';
+import type { SessionDocumentSource } from '@/lib/types/generation';
+import { prepareLessonMaterials, type MaterialResult } from '@/lib/saas/lesson-materials';
 import Link from 'next/link';
 import type { SchoolLessonDetails } from '@/lib/saas/client-generation';
 import type { LessonSelection } from '@/lib/saas/preparation-draft';
@@ -14,6 +25,8 @@ export function LessonClassPicker({
   selection,
   onEdit,
   initialNarration = false,
+  materials = [],
+  onMaterialsChange,
   onSubmit,
 }: {
   title: string;
@@ -21,7 +34,13 @@ export function LessonClassPicker({
   selection?: LessonSelection;
   onEdit: (change: LessonSelection & { grade?: string; narration?: boolean }) => void;
   initialNarration?: boolean;
-  onSubmit: (details: SchoolLessonDetails, enableTTS: boolean) => Promise<void>;
+  materials?: SessionDocumentSource[];
+  onMaterialsChange?: (sources: SessionDocumentSource[]) => void;
+  onSubmit: (
+    details: SchoolLessonDetails,
+    enableTTS: boolean,
+    extractedText: string,
+  ) => void | Promise<void>;
 }) {
   const [desk, setDesk] = useState<DeskAccount | null>(null);
   const title = selection?.title ?? suggestedTitle;
@@ -30,6 +49,48 @@ export function LessonClassPicker({
   const enableTTS = initialNarration;
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const cache = useRef(new Map<string, string>());
+  const [results, setResults] = useState<Record<string, MaterialResult>>({});
+  const provider = useSettingsStore((state) => state.pdfProviderId);
+  const updateMaterial = async (source: SessionDocumentSource, file?: File) => {
+    if (pending || !onMaterialsChange) return;
+    setError('');
+    setPending(true);
+    try {
+      const next = [...materials];
+      const index = next.indexOf(source);
+      if (index < 0) return;
+      next.splice(index, 1);
+      if (file) {
+        const issue = materialIssue(
+          file,
+          next.map((item) => item.size),
+          [provider, 'plain-text'],
+        );
+        if (issue) throw new Error(`${file.name}：${issue}`);
+        next.splice(index, 0, {
+          ...source,
+          name: file.name,
+          size: file.size,
+          lastModified: file.lastModified,
+          mimeType: schoolMaterialMime(file),
+          storageKey: await storeDocumentBlob(file),
+        });
+      }
+      onMaterialsChange(next.map((item, index) => ({ ...item, order: index + 1 })));
+      cache.current.delete(source.storageKey);
+      setResults((prev) => {
+        const next = { ...prev };
+        delete next[source.storageKey];
+        return next;
+      });
+      void deleteDocumentBlob(source.storageKey).catch(() => {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '附件替换失败，请重新上传。');
+    } finally {
+      setPending(false);
+    }
+  };
   useEffect(() => {
     let active = true;
     fetch('/api/saas/school', { cache: 'no-store' })
@@ -52,6 +113,33 @@ export function LessonClassPicker({
     ) ?? [];
   const selectedClass =
     classes.find((group) => group.id === selection?.classGroupId)?.id ?? classes[0]?.id ?? '';
+  const prepare = async (previewOnly: boolean) => {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      const extractedText = await prepareLessonMaterials(
+        materials,
+        selectedClass,
+        cache.current,
+        (key, result) => setResults((prev) => ({ ...prev, [key]: result })),
+      );
+      if (previewOnly) return;
+      await onSubmit(
+        { classGroupId: selectedClass, title: title.trim(), grade, subject },
+        enableTTS,
+        extractedText,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '创建课程失败');
+    } finally {
+      setPending(false);
+    }
+  };
+  const hasFailure = materials.some((source) => 'error' in (results[source.storageKey] ?? {}));
+  const requiresParsing = materials.some(
+    (source) => !('text' in (results[source.storageKey] ?? {})),
+  );
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-4 p-6">
       <h1 className="text-xl font-semibold">选择这节课所属的班级</h1>
@@ -91,8 +179,8 @@ export function LessonClassPicker({
       <Input
         aria-label="课程年级"
         placeholder="年级（如三年级）"
-        value={grade}
         disabled={pending}
+        value={grade}
         maxLength={40}
         onChange={(e) => onEdit({ grade: e.target.value })}
       />
@@ -102,8 +190,8 @@ export function LessonClassPicker({
       <Input
         aria-label="课程科目"
         placeholder="科目（如数学）"
-        value={subject}
         disabled={pending}
+        value={subject}
         maxLength={40}
         onChange={(e) => onEdit({ subject: e.target.value })}
       />
@@ -123,6 +211,84 @@ export function LessonClassPicker({
           </span>
         </span>
       </label>
+      {materials.length > 0 && (
+        <section className="space-y-2 text-sm" aria-label="教材附件核对">
+          <h2 className="font-medium">教材附件（{materials.length}）</h2>
+          {materials.map((source) => {
+            const result = results[source.storageKey];
+            return (
+              <div key={source.storageKey} className="rounded-lg border p-3">
+                <div className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 truncate" title={source.name}>
+                    {source.name}
+                  </span>
+                  <label className="relative cursor-pointer text-primary underline">
+                    重新上传
+                    <input
+                      type="file"
+                      aria-label={`重新上传 ${source.name}`}
+                      className="absolute inset-0 w-full cursor-pointer opacity-0"
+                      disabled={pending}
+                      accept={
+                        SCHOOL_MATERIAL_EXTENSIONS +
+                        ',' +
+                        getAcceptStringForProviders([provider, 'plain-text'])
+                      }
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) void updateMaterial(source, file);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    aria-label={`移除 ${source.name}`}
+                    onClick={() => void updateMaterial(source)}
+                  >
+                    移除
+                  </button>
+                </div>
+                {result && 'error' in result ? (
+                  <p role="alert" className="mt-1 text-destructive">
+                    {source.name}：{result.error}
+                  </p>
+                ) : result && 'text' in result ? (
+                  <details className="mt-1 text-muted-foreground">
+                    <summary className="cursor-pointer">
+                      已解析 · {result.text.length} 字 · 查看内容
+                    </summary>
+                    <p className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words">
+                      {result.text}
+                    </p>
+                  </details>
+                ) : (
+                  <p role="status" className="text-muted-foreground">
+                    {result ? '正在解析…' : '待解析'}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          {materials.some((source) => isSchoolImage(source.mimeType ?? '')) && (
+            <p className="text-xs text-muted-foreground">
+              解析图片时，学校视觉模型会识别文字、图表和示意图，按实际调用计费。
+            </p>
+          )}
+          {requiresParsing && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={!selectedClass || pending}
+              onClick={() => void prepare(true)}
+            >
+              {hasFailure ? '重试失败的附件' : '解析并核对附件'}
+            </Button>
+          )}
+        </section>
+      )}
       {error ? (
         <p role="alert" className="text-destructive">
           {error}
@@ -132,23 +298,9 @@ export function LessonClassPicker({
         disabled={
           !selectedClass || !title.trim() || !grade.trim() || grade.trim().length > 40 || pending
         }
-        onClick={async () => {
-          if (pending) return;
-          setPending(true);
-          setError('');
-          try {
-            await onSubmit(
-              { classGroupId: selectedClass, title: title.trim(), grade, subject },
-              enableTTS,
-            );
-          } catch (err) {
-            setError(err instanceof Error ? err.message : '创建课程失败');
-          } finally {
-            setPending(false);
-          }
-        }}
+        onClick={() => void prepare(false)}
       >
-        {pending ? '正在准备…' : '开始备课'}
+        {pending ? '正在准备…' : hasFailure ? '重试解析并开始备课' : '开始备课'}
       </Button>
       {!pending && (
         <Link href="/" replace>

@@ -56,11 +56,12 @@ import {
 } from '@/lib/saas/preparation-draft';
 import { deleteDocumentBlob, loadDocumentBlob, storeDocumentBlob } from '@/lib/utils/image-storage';
 import { cn } from '@/lib/utils';
-import { getAcceptStringForProviders, isMimeSupportedByProviders } from '@/lib/document/mime';
+import { getAcceptStringForProviders } from '@/lib/document/mime';
 import {
-  MAX_DOCUMENT_BUNDLE_FILES,
-  MAX_DOCUMENT_BUNDLE_TOTAL_SIZE_BYTES,
-} from '@/lib/document/bundle';
+  materialIssue,
+  SCHOOL_MATERIAL_EXTENSIONS,
+  SCHOOL_MATERIAL_HINT,
+} from '@/lib/document/school-materials';
 import { WEB_SEARCH_PROVIDERS, isWebSearchProviderConfigured } from '@/lib/web-search/constants';
 import { toast } from 'sonner';
 import { useSaasSession, signOutSaas } from '@/lib/saas/use-saas-session';
@@ -68,9 +69,6 @@ import { resolvePreparationAccess } from '@/lib/saas/workspace-access';
 import type { SaasAccount } from '@/lib/saas/session-state';
 import { SchoolWorkspaceProvider, useSchoolWorkspace } from './workspace-context';
 import { WorkspaceShell } from './workspace-shell';
-
-const MAX_COURSE_MATERIAL_SIZE_MB = 50;
-const MAX_COURSE_MATERIAL_SIZE_BYTES = MAX_COURSE_MATERIAL_SIZE_MB * 1024 * 1024;
 
 interface FormState {
   courseMaterials: SelectedCourseMaterial[];
@@ -454,7 +452,10 @@ function TeacherHomeForm() {
     [pdfProviderId],
   );
   const acceptForCurrentProvider = useMemo(
-    () => getAcceptStringForProviders(activeDocumentProviderIds),
+    () =>
+      [SCHOOL_MATERIAL_EXTENSIONS, getAcceptStringForProviders(activeDocumentProviderIds)].join(
+        ',',
+      ),
     [activeDocumentProviderIds],
   );
   const webSearchAvailable = useMemo(
@@ -647,42 +648,20 @@ function TeacherHomeForm() {
 
   const handleMaterialFiles = (incomingFiles: File[]) => {
     if (preparingGenerate || restoringFiles) return;
-    const supportedFiles = incomingFiles.filter((file) =>
-      isMimeSupportedByProviders(
-        { mimeType: file.type, fileName: file.name },
-        activeDocumentProviderIds,
-      ),
-    );
-    if (supportedFiles.length === 0) {
-      setError(t('upload.unsupportedCourseMaterial'));
-      return;
+    const sizes = form.courseMaterials.map((item) => item.size);
+    const accepted: File[] = [];
+    const issues: string[] = [];
+    for (const file of dedupeCourseMaterialFiles(form.courseMaterials, incomingFiles)) {
+      const issue = materialIssue(file, sizes, activeDocumentProviderIds);
+      if (issue) {
+        issues.push(`${file.name}：${issue}`);
+        continue;
+      }
+      sizes.push(file.size);
+      accepted.push(file);
     }
-    if (supportedFiles.length !== incomingFiles.length) {
-      setError(t('upload.unsupportedCourseMaterial'));
-      return;
-    }
-    if (supportedFiles.some((file) => file.size > MAX_COURSE_MATERIAL_SIZE_BYTES)) {
-      setError(t('upload.fileTooLarge'));
-      return;
-    }
-    const deduped = dedupeCourseMaterialFiles(form.courseMaterials, supportedFiles);
-    if (form.courseMaterials.length + deduped.length > MAX_DOCUMENT_BUNDLE_FILES) {
-      setError(t('upload.courseMaterialCountLimit', { n: MAX_DOCUMENT_BUNDLE_FILES }));
-      return;
-    }
-    const totalSize =
-      form.courseMaterials.reduce((sum, item) => sum + item.size, 0) +
-      deduped.reduce((sum, file) => sum + file.size, 0);
-    if (totalSize > MAX_DOCUMENT_BUNDLE_TOTAL_SIZE_BYTES) {
-      setError(
-        t('upload.courseMaterialTotalSizeLimit', {
-          n: Math.floor(MAX_DOCUMENT_BUNDLE_TOTAL_SIZE_BYTES / 1024 / 1024),
-        }),
-      );
-      return;
-    }
-    setError(null);
-    addCourseMaterials(deduped);
+    setError(issues.length ? issues.join('；') : null);
+    addCourseMaterials(accepted);
   };
 
   const briefComplete = requiredBriefFields.every((key) => form[key].trim());
@@ -745,14 +724,6 @@ function TeacherHomeForm() {
     const frozenMaterials = [...form.courseMaterials].sort((a, b) => a.order - b.order);
     const settingsSnapshot = useSettingsStore.getState();
     const frozenPdfProviderId = settingsSnapshot.pdfProviderId;
-    const frozenPdfProviderConfig = settingsSnapshot.pdfProvidersConfig?.[frozenPdfProviderId]
-      ? {
-          apiKey: settingsSnapshot.pdfProvidersConfig[frozenPdfProviderId].apiKey,
-          baseUrl: settingsSnapshot.pdfProvidersConfig[frozenPdfProviderId].baseUrl,
-          accessKeyId: settingsSnapshot.pdfProvidersConfig[frozenPdfProviderId].accessKeyId,
-          accessKeySecret: settingsSnapshot.pdfProvidersConfig[frozenPdfProviderId].accessKeySecret,
-        }
-      : undefined;
     setPreparingGenerate(true);
     try {
       const userProfile = useUserProfileStore.getState();
@@ -772,12 +743,8 @@ function TeacherHomeForm() {
       };
       let documentSources: SessionDocumentSource[] | undefined;
       let pdfProviderIdSnapshot: string | undefined;
-      let pdfProviderConfig:
-        | { apiKey?: string; baseUrl?: string; accessKeyId?: string; accessKeySecret?: string }
-        | undefined;
       if (frozenMaterials.length > 0) {
         pdfProviderIdSnapshot = frozenPdfProviderId;
-        pdfProviderConfig = frozenPdfProviderConfig;
         const storedDocumentKeys: string[] = [];
         try {
           documentSources = [];
@@ -819,7 +786,6 @@ function TeacherHomeForm() {
         pdfFileName: documentSources?.[0]?.name,
         documentMimeType: documentSources?.[0]?.mimeType,
         pdfProviderId: pdfProviderIdSnapshot,
-        pdfProviderConfig,
         sceneOutlines: null,
         currentStep: 'generating' as const,
         schoolNarrationEnabled: narrationOn,
@@ -1141,6 +1107,7 @@ function TeacherHomeForm() {
             </button>
           </div>
 
+          <p className="text-xs leading-5 text-muted-foreground">{SCHOOL_MATERIAL_HINT}</p>
           {form.courseMaterials.length > 0 ? (
             <ul aria-label={t('teacherWorkspace.attachedMaterials')} className="space-y-1.5">
               {[...form.courseMaterials]

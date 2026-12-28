@@ -76,6 +76,10 @@ export function savePickerEdits(session: GenerationSessionState) {
     const current = JSON.parse(localStorage.getItem(session.draftKey) ?? 'null');
     if (current?.handoffId !== session.sessionId || current.savedAt !== session.draftSavedAt)
       return;
+    if (session.documentSources) {
+      current.files = session.documentSources.map((source) => source.name);
+      current.fileIds = session.documentSources.map((source) => source.id);
+    }
     current.selection = session.selection;
     current.narrationOn = session.schoolNarrationEnabled;
     if (session.requirements.lessonBrief)

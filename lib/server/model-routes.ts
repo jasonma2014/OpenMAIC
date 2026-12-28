@@ -148,6 +148,7 @@ export const LLM_STAGES = [
   'chat-adapter',
   'generate-classroom',
   'knowledge-extract',
+  'material-vision',
   'web-search-query-rewrite',
   'maic-agent',
   'maic-agent-driver',
