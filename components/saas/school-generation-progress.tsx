@@ -137,7 +137,13 @@ export function SchoolGenerationProgress({
           {job.mediaFailed || job.ttsFailed ? (
             <p role="status">
               {job.mediaFailed ? `${job.mediaFailed} 项配图或视频未生成。` : ''}
-              {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}请预览检查后再发布。
+              {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}
+              {job.ttsStopped === 'quota'
+                ? '腾讯云语音包余额不足，已停止配音。'
+                : job.ttsStopped === 'unavailable'
+                  ? '语音服务暂不可用，讲稿已保留。'
+                  : null}
+              请预览检查后再发布。
             </p>
           ) : null}
           {job.failureKind === 'model_quota' ? (

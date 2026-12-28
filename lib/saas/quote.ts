@@ -1,3 +1,4 @@
+import { schoolNarrationMode } from './narration';
 import {
   quoteDeepSeek,
   quoteMinimaxImage,
@@ -34,6 +35,9 @@ export function quoteLessonCost(at: Date): MilliYuan {
     },
     at,
   );
+  // A school pinned to Tencent's free character pack cannot incur a
+  // MiniMax narration charge, including when the pack is exhausted.
+  if (schoolNarrationMode() !== 'configured') return llm + quoteMinimaxImage(images);
   const narrationBillingChars = scenes * narrationHanPerScene * 2;
   const narration = Math.ceil((narrationBillingChars * MINIMAX_TTS_TURBO_PER_10K_CHARS) / 10_000);
   return llm + quoteMinimaxImage(images) + narration;

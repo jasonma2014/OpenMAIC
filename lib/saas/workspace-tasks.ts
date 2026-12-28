@@ -9,6 +9,7 @@ export type LessonTask = {
   status: 'failed' | 'succeeded';
   mediaFailed: number;
   ttsFailed: number;
+  ttsStopped?: 'quota' | 'unavailable' | null;
   error: string | null;
   step: string;
   pages: number;
@@ -35,6 +36,7 @@ export async function loadWorkspaceSummary(db: SaasDb, actor: { orgId: string; u
   ELSE '[]'::jsonb END AS issues,
   COALESCE((j.progress->>'scenesGenerated')::int,0) AS pages,
   COALESCE((j.progress->>'mediaFailed')::int,0) AS "mediaFailed",
+  j.progress->>'ttsStopped' AS "ttsStopped",
   CASE WHEN j.input->>'enableTTS' IS DISTINCT FROM 'true' THEN 0 ELSE COALESCE((j.progress->>'ttsFailed')::int,0) END AS "ttsFailed"
  FROM saas_lessons l ${lessonScope}
  JOIN saas_generation_jobs j ON j.stage_id=l.stage_id AND j.org_id=l.org_id

@@ -35,7 +35,9 @@ import type { SpeechAction } from '@/lib/types/action';
 import type { ImageProviderId } from '@/lib/media/types';
 import type { VideoProviderId } from '@/lib/media/types';
 import type { TTSProviderId } from '@/lib/audio/types';
-import { splitLongSpeechActions } from '@/lib/audio/tts-utils';
+import { splitLongSpeechActions, type SpeechSplitProvider } from '@/lib/audio/tts-utils';
+import type { SchoolNarrationMode } from '@/lib/saas/narration';
+import { createTencentNarrator, NarrationUnavailable } from '@/lib/server/tencent-narration';
 import { isGeneratedMediaPlaceholder } from '@/lib/media/media-ref';
 import { resolveImageSize } from '@/lib/server/image-sizing';
 import { VOXCPM_AUTO_VOICE_ID, VOXCPM_TTS_PROVIDER_ID } from '@/lib/audio/voxcpm';
@@ -363,7 +365,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * That split is applied in place so a skipped run and a generated run agree.
  * With no provider there is no length limit, so the stored actions are counted as-is.
  */
-export function countNarratableSpeechActions(scenes: Scene[], providerId?: TTSProviderId): number {
+export function countNarratableSpeechActions(
+  scenes: Scene[],
+  providerId?: SpeechSplitProvider,
+): number {
   if (providerId) {
     for (const scene of scenes) {
       if (!scene.actions) continue;
@@ -386,7 +391,7 @@ export function countNarratableSpeechActions(scenes: Scene[], providerId?: TTSPr
 function skippedTtsCoverage(
   scenes: Scene[],
   reason: string,
-  providerId?: TTSProviderId,
+  providerId?: SpeechSplitProvider,
 ): ClassroomTtsCoverage {
   const coverage: ClassroomTtsCoverage = {
     written: 0,
@@ -399,6 +404,7 @@ function skippedTtsCoverage(
 }
 
 export interface ClassroomTtsCoverage {
+  stopped?: NarrationUnavailable['reason'];
   written: number;
   total: number;
 }
@@ -417,6 +423,74 @@ export interface ClassroomTtsProgress {
   failed?: number;
 }
 
+function resolveClassroomNarrator(mode: SchoolNarrationMode):
+  | { skip: string; providerId?: SpeechSplitProvider }
+  | {
+      providerId: SpeechSplitProvider;
+      format: string;
+      speak: (action: SpeechAction, signal?: AbortSignal) => ReturnType<typeof generateTTS>;
+    } {
+  if (mode === 'off') throw new NarrationUnavailable('unavailable');
+  if (mode === 'tencent') {
+    // Never consult the ordinary pool, including when the Tencent account is unavailable.
+    const speak = createTencentNarrator();
+    return {
+      providerId: 'tencent-tts',
+      format: 'mp3',
+      speak: (action, signal) => speak(action.text, signal),
+    };
+  }
+  // Resolve TTS provider (exclude browser-native-tts and operator force-disabled
+  // providers — server precedence, #665).
+  const ttsProviderIds = Object.entries(getServerTTSProviders())
+    .filter(([id, info]) => id !== 'browser-native-tts' && !info.disabled)
+    .map(([id]) => id);
+  if (ttsProviderIds.length === 0) {
+    return { skip: 'No server TTS provider configured, skipping TTS generation' };
+  }
+
+  const providerId = ttsProviderIds[0] as TTSProviderId;
+  const apiKey = resolveTTSApiKey(providerId);
+  const ttsProvider = TTS_PROVIDERS[providerId as keyof typeof TTS_PROVIDERS];
+  if (ttsProvider?.requiresApiKey && !apiKey) {
+    return {
+      skip: `No API key for TTS provider "${providerId}", skipping TTS generation`,
+      providerId,
+    };
+  }
+  const ttsBaseUrl = resolveTTSBaseUrl(providerId) || ttsProvider?.defaultBaseUrl;
+  const voice = DEFAULT_TTS_VOICES[providerId as keyof typeof DEFAULT_TTS_VOICES] || 'default';
+  const format = ttsProvider?.supportedFormats?.[0] || 'mp3';
+  if (providerId === VOXCPM_TTS_PROVIDER_ID && voice === VOXCPM_AUTO_VOICE_ID) {
+    return {
+      skip: 'VoxCPM Auto Voice requires agent context; skipping server-side TTS generation',
+      providerId,
+    };
+  }
+  const modelId =
+    resolveTTSModel(providerId, undefined, voice) ||
+    DEFAULT_TTS_MODELS[providerId as keyof typeof DEFAULT_TTS_MODELS] ||
+    '';
+
+  return {
+    providerId,
+    format,
+    speak: (speechAction, signal) =>
+      generateTTS(
+        {
+          providerId,
+          modelId,
+          apiKey,
+          baseUrl: ttsBaseUrl,
+          voice,
+          speed: speechAction.speed,
+          signal,
+        },
+        speechAction.text,
+      ),
+  };
+}
+
 /**
  * Synthesize narration for every speech clip.
  * `signal` rejects an in-flight wait when a caller supplies one. The classroom
@@ -429,43 +503,16 @@ export async function generateTTSForClassroom(
   baseUrl: string,
   signal?: AbortSignal,
   onProgress?: (progress: ClassroomTtsProgress) => void | Promise<void>,
+  mode: SchoolNarrationMode = 'configured',
 ): Promise<ClassroomTtsCoverage> {
   const audioDir = path.join(CLASSROOMS_DIR, classroomId, 'audio');
   await ensureDir(audioDir);
 
-  // Resolve TTS provider (exclude browser-native-tts and operator force-disabled
-  // providers — server precedence, #665).
-  const ttsProviderIds = Object.entries(getServerTTSProviders())
-    .filter(([id, info]) => id !== 'browser-native-tts' && !info.disabled)
-    .map(([id]) => id);
-  if (ttsProviderIds.length === 0) {
-    return skippedTtsCoverage(scenes, 'No server TTS provider configured, skipping TTS generation');
+  const narrator = resolveClassroomNarrator(mode);
+  if ('skip' in narrator) {
+    return skippedTtsCoverage(scenes, narrator.skip, narrator.providerId);
   }
-
-  const providerId = ttsProviderIds[0] as TTSProviderId;
-  const apiKey = resolveTTSApiKey(providerId);
-  const ttsProvider = TTS_PROVIDERS[providerId as keyof typeof TTS_PROVIDERS];
-  if (ttsProvider?.requiresApiKey && !apiKey) {
-    return skippedTtsCoverage(
-      scenes,
-      `No API key for TTS provider "${providerId}", skipping TTS generation`,
-      providerId,
-    );
-  }
-  const ttsBaseUrl = resolveTTSBaseUrl(providerId) || ttsProvider?.defaultBaseUrl;
-  const voice = DEFAULT_TTS_VOICES[providerId as keyof typeof DEFAULT_TTS_VOICES] || 'default';
-  const format = ttsProvider?.supportedFormats?.[0] || 'mp3';
-  if (providerId === VOXCPM_TTS_PROVIDER_ID && voice === VOXCPM_AUTO_VOICE_ID) {
-    return skippedTtsCoverage(
-      scenes,
-      'VoxCPM Auto Voice requires agent context; skipping server-side TTS generation',
-      providerId,
-    );
-  }
-  const modelId =
-    resolveTTSModel(providerId, undefined, voice) ||
-    DEFAULT_TTS_MODELS[providerId as keyof typeof DEFAULT_TTS_MODELS] ||
-    '';
+  const { providerId, format } = narrator;
 
   const baseSpacingMs = readTtsMinIntervalMs();
   let spacingMs = baseSpacingMs;
@@ -477,6 +524,7 @@ export async function generateTTSForClassroom(
   let backoffSpentMs = 0;
   const backoffBudgetMs = readTtsBackoffBudgetMs();
   let budgetExhausted = false;
+  let stopped: NarrationUnavailable['reason'] | undefined;
   let written = 0;
   let failed = 0;
   const total = countNarratableSpeechActions(scenes, providerId);
@@ -508,6 +556,10 @@ export async function generateTTSForClassroom(
       // client-side converter collapses the pair into one pool asset on
       // first load. Browser generation allocates pool ids directly.
       const audioId = `tts_s${sceneOrder}_${action.id}`;
+      if (stopped) {
+        failed += 1;
+        continue;
+      }
       if (budgetExhausted) {
         failed += 1;
         log.warn(`TTS back-off budget exhausted; leaving ${audioId} silent`);
@@ -519,18 +571,8 @@ export async function generateTTSForClassroom(
       while (true) {
         await waitForTtsSlot();
         try {
-          const result = await generateTTS(
-            {
-              providerId,
-              modelId,
-              apiKey,
-              baseUrl: ttsBaseUrl,
-              voice,
-              speed: speechAction.speed,
-              signal,
-            },
-            speechAction.text,
-          );
+          const result = await narrator.speak(speechAction, signal);
+          signal?.throwIfAborted();
 
           const filename = `${audioId}.${result.format || format}`;
           await fs.writeFile(path.join(audioDir, filename), result.audio);
@@ -545,6 +587,12 @@ export async function generateTTSForClassroom(
         } catch (err) {
           if (isAbortError(err) || signal?.aborted) {
             throw isAbortError(err) ? err : new DOMException('Aborted', 'AbortError');
+          }
+          if (err instanceof NarrationUnavailable) {
+            stopped = err.reason;
+            failed += 1;
+            log.warn('Tencent narration stopped: ' + stopped);
+            break;
           }
           if (err instanceof TTSRateLimitError && rateLimitRetries < MAX_TTS_RATE_LIMIT_RETRIES) {
             const nextSpacingMs = widenTtsSpacing(spacingMs);
@@ -595,5 +643,6 @@ export async function generateTTSForClassroom(
   const summary = classroomTtsSummary(written, total);
   if (written < total) log.error(summary);
   else log.info(summary);
-  return { written, total };
+  if (stopped) await emitTtsProgress();
+  return { written, total, ...(stopped && { stopped }) };
 }

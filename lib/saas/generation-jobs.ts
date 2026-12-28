@@ -21,6 +21,7 @@ export interface SchoolGenerationProgress {
   itemsTotal?: number;
   mediaFailed?: number;
   ttsFailed?: number;
+  ttsStopped?: 'quota' | 'unavailable';
   step: string;
   progress: number;
   scenesGenerated: number;
@@ -215,7 +216,7 @@ export async function claimSchoolGenerationJob(
     `UPDATE saas_generation_jobs
         SET status = 'running',
             attempts = attempts + 1,
-            progress = progress - 'failureKind',
+            progress = progress - 'failureKind' - 'ttsStopped',
             lease_token = $2,
             lease_expires_at = now() + ($3::int * interval '1 millisecond'),
             started_at = coalesce(started_at, now()),

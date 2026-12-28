@@ -38,6 +38,8 @@ import {
   releaseClassroomReservation,
   reserveClassroom,
 } from '@/lib/server/classroom-storage';
+import { schoolNarrationMode } from '@/lib/saas/narration';
+import { NarrationUnavailable } from '@/lib/server/tencent-narration';
 import {
   classroomTtsSummary,
   countNarratableSpeechActions,
@@ -95,6 +97,7 @@ export interface ClassroomGenerationProgress {
   itemsTotal?: number;
   mediaFailed?: number;
   ttsFailed?: number;
+  ttsStopped?: ClassroomTtsCoverage['stopped'];
   step: ClassroomGenerationStep;
   progress: number;
   message: string;
@@ -870,6 +873,10 @@ export async function generateClassroom(
     // Phase: TTS generation
     let ttsCoverage: ClassroomTtsCoverage | undefined;
     let ttsFailureWarning: string | undefined;
+    const narration = options.stageId === undefined ? 'configured' : schoolNarrationMode();
+    // In provider-locked mode the player may read existing clips, but must
+    // never synthesize a missing clip using the browser's saved paid API.
+    if (narration !== 'configured') stage.autoSynthesizeNarration = false;
     if (input.enableTTS) {
       await options.onProgress?.({
         step: 'generating_tts',
@@ -897,11 +904,21 @@ export async function generateClassroom(
               ttsFailed: failed ?? 0,
             });
           },
+          narration,
         );
       } catch (err) {
         if (isAbortError(err)) throw err;
-        log.warn('TTS generation phase failed, continuing:', err);
-        ttsCoverage = { written: 0, total: countNarratableSpeechActions(scenes) };
+        log.warn(
+          'TTS generation phase failed, continuing:',
+          narration === 'configured' ? err : 'Speech service unavailable',
+        );
+        ttsCoverage = {
+          written: 0,
+          total: countNarratableSpeechActions(scenes),
+          ...(narration !== 'configured' && {
+            stopped: err instanceof NarrationUnavailable ? err.reason : ('unavailable' as const),
+          }),
+        };
         ttsFailureWarning = TTS_PHASE_FAILED_WARNING;
       }
     }
@@ -914,6 +931,7 @@ export async function generateClassroom(
       // A skipped or failed TTS pass may never have emitted a per-clip heartbeat.
       ...(ttsCoverage && {
         ttsFailed: Math.max(0, ttsCoverage.total - ttsCoverage.written),
+        ...(ttsCoverage.stopped && { ttsStopped: ttsCoverage.stopped }),
         itemsCompleted: ttsCoverage.written,
         itemsTotal: ttsCoverage.total,
       }),

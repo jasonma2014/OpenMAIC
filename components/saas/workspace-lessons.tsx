@@ -126,6 +126,8 @@ function issueText(task: LessonTask) {
     [
       task.mediaFailed && task.mediaFailed + ' 项配图或视频缺失',
       task.ttsFailed && task.ttsFailed + ' 段旁白缺失',
+      task.ttsFailed && task.ttsStopped === 'quota' && '腾讯云语音资源包已用完，讲稿已保留',
+      task.ttsFailed && task.ttsStopped === 'unavailable' && '配音服务不可用，讲稿已保留',
     ]
       .filter(Boolean)
       .join('，') || '待检查课件'

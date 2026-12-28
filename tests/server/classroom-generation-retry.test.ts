@@ -659,6 +659,29 @@ describe('classroom scene generation retries', () => {
     expect(mocks.generateTTSForClassroom).not.toHaveBeenCalled();
   });
 
+  it('uses the locked school narrator and disables browser fallback on incomplete synthesis', async () => {
+    vi.stubEnv('SCHOOL_TTS_PROVIDER', 'tencent');
+    try {
+      mocks.generateSceneContent.mockResolvedValue(slideContent);
+      mocks.generateSceneActions.mockResolvedValue([{ id: 'say', type: 'speech', text: '讲解稿' }]);
+      mocks.generateTTSForClassroom.mockResolvedValue({ written: 0, total: 1, stopped: 'quota' });
+      const { generateClassroom } = await import('@/lib/server/classroom-generation');
+      const onProgress = vi.fn();
+      const result = await generateClassroom(
+        { requirement: '学校课堂', enableTTS: true },
+        { baseUrl: 'http://localhost', stageId: 'locked-tts', onProgress },
+      );
+      expect(mocks.generateTTSForClassroom.mock.calls[0]?.[5]).toBe('tencent');
+      expect(result.stage.autoSynthesizeNarration).toBe(false);
+      expect(result.scenes[0].actions?.[0]).toMatchObject({ type: 'speech', text: '讲解稿' });
+      expect(onProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ step: 'persisting', ttsFailed: 1, ttsStopped: 'quota' }),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('renders interactive and quiz outlines as slides for a school lesson without narration', async () => {
     mocks.generateSceneOutlinesFromRequirements.mockResolvedValueOnce({
       success: true,

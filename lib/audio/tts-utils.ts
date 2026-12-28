@@ -9,7 +9,10 @@ import { createLogger } from '@/lib/logger';
 const log = createLogger('TTS');
 
 /** Provider-specific max text length limits. */
-export const TTS_MAX_TEXT_LENGTH: Partial<Record<TTSProviderId, number>> = {
+export type SpeechSplitProvider = TTSProviderId | 'tencent-tts';
+export const TTS_MAX_TEXT_LENGTH: Partial<Record<SpeechSplitProvider, number>> = {
+  // TextToVoice counts full-width punctuation too.
+  'tencent-tts': 150,
   'glm-tts': 1024,
 };
 
@@ -60,8 +63,11 @@ export function splitLongSpeechText(text: string, maxLength: number): string[] {
 
     let start = 0;
     while (start < unit.length) {
-      appendUnit(unit.slice(start, start + maxLength));
-      start += maxLength;
+      let end = Math.min(unit.length, start + maxLength);
+      // Avoid splitting a supplementary character between requests.
+      if (end < unit.length && end > start + 1 && /[\uD800-\uDBFF]/.test(unit[end - 1])) end--;
+      appendUnit(unit.slice(start, end));
+      start = end;
     }
   };
 
@@ -79,7 +85,10 @@ export function splitLongSpeechText(text: string, maxLength: number): string[] {
  * within the TTS provider's text length limit. Each sub-action gets its
  * own independent audio file — no byte concatenation needed.
  */
-export function splitLongSpeechActions(actions: Action[], providerId: TTSProviderId): Action[] {
+export function splitLongSpeechActions(
+  actions: Action[],
+  providerId: SpeechSplitProvider,
+): Action[] {
   const maxLength = TTS_MAX_TEXT_LENGTH[providerId];
   if (!maxLength) return actions;
 

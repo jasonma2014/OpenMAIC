@@ -162,6 +162,7 @@
     "svg-pathdata": "^8.0.0",
     "tailwind-merge": "^3.4.0",
     "temml": "^0.13.1",
+    "tencentcloud-sdk-nodejs-tts": "4.1.360",
     "tinycolor2": "^1.6.0",
     "tokenlens": "^1.3.1",
     "turndown": "^7.2.4",
