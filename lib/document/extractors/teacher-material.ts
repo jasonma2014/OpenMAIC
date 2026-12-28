@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import sharp from 'sharp';
+// The standalone tracer cannot follow Worker paths. A static external import
+// retains the parser and its pnpm links without running extraction on the server thread.
+import 'word-extractor';
 import { createLogger } from '@/lib/logger';
 import { getStageModel } from '@/lib/server/model-routes';
 import { DOCUMENT_MIME_TYPES as M } from '../mime';

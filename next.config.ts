@@ -10,12 +10,7 @@ const nextConfig: NextConfig = {
   },
   output: process.env.VERCEL ? undefined : 'standalone',
   outputFileTracingIncludes: {
-    '/api/extract-document': [
-      'lib/document/extractors/word-worker.mjs',
-      'node_modules/word-extractor/**',
-      'node_modules/.pnpm/word-extractor@*/node_modules/**',
-      'node_modules/.pnpm/{saxes@5.*,xmlchars@*,yauzl@2.*,fd-slicer@*,pend@*,buffer-crc32@*}/node_modules/**',
-    ],
+    '/api/extract-document': ['lib/document/extractors/word-worker.mjs'],
     '/*': [
       'lib/server/agent-runtime/import-pptx-worker.mjs',
       'skills/openmaic/**',
@@ -51,6 +46,8 @@ const nextConfig: NextConfig = {
   // Mark them server-external so Next loads them natively and the dynamic
   // import resolves as a real Node call.
   serverExternalPackages: [
+    // Trace the native dependency graph for word-worker.mjs via teacher-material.ts.
+    'word-extractor',
     '@earendil-works/pi-ai',
     '@earendil-works/pi-agent-core',
     '@openmaic/generation',
