@@ -350,3 +350,78 @@ test('U21 library uses authorized results, keeps filters and never issues a mode
   expect(requests).toBe(1);
   expect(paid).toEqual([]);
 });
+
+test('long requirements survive class selection, back, failed submit and retry', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const prompt = '特殊性能钢\n' + '结合实际工程案例讲解不同钢种的性能和应用。'.repeat(35);
+  const start = page.getByRole('button', { name: '开始备课' });
+  const topic = page.locator('#lesson-topic');
+  const title = page.getByLabel('课程名', { exact: true });
+  const back = page.getByRole('link', { name: '返回修改备课信息' });
+  const titles: string[] = [];
+  const requests: string[] = [];
+  await page.route('**/api/saas/school', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    titles.push(route.request().postDataJSON().title);
+    return route.fulfill({
+      json: { stageId: 'test-draft', orgId: admin.orgId, classGroupId: 'class-1' },
+    });
+  });
+  await page.route('**/api/extract-document', (r) =>
+    r.fulfill({ json: { data: { text: '测试材料' } } }),
+  );
+  await page.route('**/api/saas/lessons/test-draft/generation', (r) => {
+    if (r.request().method() === 'GET')
+      return r.fulfill({ json: { job: { status: 'queued', progress: 0 } } });
+    requests.push(r.request().postDataJSON().requirement);
+    return requests.length === 1
+      ? r.fulfill({ status: 400, json: { error: '模拟提交失败' } })
+      : r.fulfill({ status: 202, json: {} });
+  });
+  await page.goto('/');
+  await topic.fill(prompt);
+  await page.locator('#lesson-grade').fill('大三');
+  await page.getByLabel('教学目标').fill('解释工程选材');
+  await page.getByText('补充信息（选填）').click();
+  await page.locator('#lesson-periods').fill('1 课时');
+  await page.getByLabel('上传教材附件').setInputFiles({
+    name: '钢.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n'),
+  });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(title).toHaveValue('特殊性能钢', { timeout: 30000 });
+  await expect(page.getByLabel('课程年级')).toHaveValue('大三');
+  await title.fill('钢的选材');
+  await page.getByLabel('课程科目').fill('工程材料及性能');
+  await page.getByLabel('生成旁白音频').check();
+  await back.click();
+  await expect(topic).toHaveValue(prompt);
+  await expect(page.getByLabel('教学目标')).toHaveValue('解释工程选材');
+  await expect(page.locator('#lesson-periods')).toHaveValue('1 课时');
+  await expect(page.getByText('钢.pdf', { exact: true })).toBeVisible();
+  await expect(page.getByText('旁白已开启')).toBeVisible();
+  await topic.fill(prompt + '补充案例');
+  await start.click();
+  await expect(title).toHaveValue('钢的选材');
+  await expect(page.getByLabel('课程科目')).toHaveValue('工程材料及性能');
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(page.getByText('模拟提交失败')).toBeVisible();
+  await page.goBack();
+  await expect(topic).toHaveValue(prompt + '补充案例');
+  await page.reload();
+  await expect(page.getByText('钢.pdf', { exact: true })).toBeVisible();
+  await start.click();
+  await expect(title).toHaveValue('钢的选材');
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(title).toHaveCount(0);
+  expect(titles).toEqual(['钢的选材', '钢的选材']);
+  expect(requests).toEqual([prompt + '补充案例', prompt + '补充案例']);
+  await page.goto('/');
+  await expect(topic).toHaveValue('');
+});

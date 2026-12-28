@@ -12,6 +12,9 @@ import type {
 export interface GenerationSessionState {
   schoolLesson?: { stageId: string; orgId: string; classGroupId: string };
   schoolNarrationEnabled?: boolean;
+  draftKey?: string;
+  draftSavedAt?: string;
+  selection?: import('@/lib/saas/preparation-draft').LessonSelection;
   sessionId: string;
   requirements: UserRequirements;
   pdfText: string;

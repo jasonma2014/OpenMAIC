@@ -22,6 +22,7 @@ import { isQwenCloneVoice, resolveTTSModelForVoice } from '@/lib/audio/constants
 import { isTTSProviderEnabled } from '@/lib/audio/provider-enablement';
 import { useAllVoiceProfiles } from '@/lib/audio/voxcpm-voices';
 import { LessonQuote } from '@/components/saas/lesson-quote';
+import { clearSubmittedDraft, lessonTitle, teacherDraftKey } from '@/lib/saas/preparation-draft';
 import { LessonClassPicker } from '@/components/saas/lesson-class-picker';
 import { SchoolGenerationProgress } from '@/components/saas/school-generation-progress';
 import { useSaasMode } from '@/components/saas/saas-mode';
@@ -1356,14 +1357,37 @@ function GenerationPreviewContent() {
   }
 
   if (saasMode && !session.schoolLesson) {
+    if (
+      session.draftKey &&
+      (saasSession.status !== 'signed-in' ||
+        session.draftKey !==
+          teacherDraftKey(saasSession.account.orgId ?? '', saasSession.account.userId))
+    ) {
+      return <Button onClick={() => router.replace('/')}>请返回当前学校重新备课</Button>;
+    }
+    const brief = session.requirements.lessonBrief;
     return (
       <LessonClassPicker
-        title={extractTopicFromRequirement(session.requirements.requirement)}
+        title={lessonTitle(session.requirements.requirement)}
+        initialGrade={brief?.grade ?? ''}
+        selection={session.selection}
+        onEdit={({ grade, narration, ...selection }) => {
+          persistSession({
+            ...session,
+            selection: { ...session.selection, ...selection },
+            schoolNarrationEnabled: narration ?? session.schoolNarrationEnabled,
+            requirements:
+              grade !== undefined && brief
+                ? { ...session.requirements, lessonBrief: { ...brief, grade } }
+                : session.requirements,
+          });
+        }}
         initialNarration={session.schoolNarrationEnabled === true}
         onPrepared={async (schoolLesson, schoolNarrationEnabled) => {
           const nextSession = { ...session, schoolLesson, schoolNarrationEnabled };
           await startSchoolLessonGeneration(schoolLesson.stageId, nextSession);
           persistSession(nextSession);
+          clearSubmittedDraft(nextSession);
         }}
       />
     );

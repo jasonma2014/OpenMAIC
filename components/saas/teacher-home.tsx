@@ -48,7 +48,12 @@ import type {
   SessionDocumentSource,
   UserRequirements,
 } from '@/lib/types/generation';
-import { deleteDocumentBlob, storeDocumentBlob } from '@/lib/utils/image-storage';
+import {
+  pendingPreparation,
+  teacherDraftKey,
+  type LessonSelection,
+} from '@/lib/saas/preparation-draft';
+import { deleteDocumentBlob, loadDocumentBlob, storeDocumentBlob } from '@/lib/utils/image-storage';
 import { cn } from '@/lib/utils';
 import { getAcceptStringForProviders, isMimeSupportedByProviders } from '@/lib/document/mime';
 import {
@@ -461,14 +466,17 @@ function TeacherHomeForm() {
 
   const draftKey =
     session.status === 'signed-in' && session.account.orgId
-      ? JSON.stringify(['teacher-brief-v1', session.account.orgId, session.account.userId])
+      ? teacherDraftKey(session.account.orgId, session.account.userId)
       : '';
   const [draftTime, setDraftTime] = useState('');
   const [missing, setMissing] = useState<string[]>([]);
   const [restored, setRestored] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const changed = useRef(false);
-  const submitted = useRef(false);
+  const handoff = useRef<string | undefined>(undefined);
+  const selection = useRef<LessonSelection | undefined>(undefined);
+  const storedFiles = useRef(new Map<string, string>());
+  const [restoringFiles, setRestoringFiles] = useState(false);
   const draftReady = useRef(false);
   useEffect(() => {
     if (!draftKey || draftReady.current || session.status !== 'signed-in') return;
@@ -486,15 +494,60 @@ function TeacherHomeForm() {
           if (typeof value.fields?.[key] === 'string') fields[key] = value.fields[key];
         }
         fields.interactiveMode = value.fields?.interactiveMode === true;
+        const pending = pendingPreparation(draftKey, value.handoffId);
+        handoff.current = pending?.sessionId;
+        selection.current = pending?.selection;
+        const fromPicker = pending && value.savedAt === pending.draftSavedAt;
+        if (fromPicker && pending.requirements.lessonBrief)
+          fields.grade = pending.requirements.lessonBrief.grade;
+        setNarrationOn(
+          fromPicker
+            ? pending.schoolNarrationEnabled === true
+            : !!pending && value.narrationOn === true,
+        );
         setForm(fields);
         setDraftTime(value.savedAt);
-        setMissing(
-          Array.isArray(value.files)
-            ? value.files.filter((f: unknown) => typeof f === 'string')
-            : [],
-        );
+        const names: string[] = Array.isArray(value.files)
+          ? value.files.filter((f: unknown) => typeof f === 'string')
+          : [];
+        setMissing(names);
+        if (pending?.documentSources?.length && names.length) {
+          const sources = pending.documentSources;
+          setRestoringFiles(true);
+          void Promise.all(
+            names.map(async (name, index) => {
+              const source = sources.find(
+                (item) => item.id === value.fileIds?.[index] && item.name === name,
+              );
+              if (!source) return null;
+              const blob = await loadDocumentBlob(source.storageKey).catch(() => null);
+              if (!blob || blob.size !== source.size) return null;
+              const file = new File([blob], name, {
+                type: source.mimeType,
+                lastModified: source.lastModified,
+              });
+              storedFiles.current.set(source.id, source.storageKey);
+              return {
+                id: source.id,
+                name,
+                file,
+                type: file.type,
+                size: file.size,
+                lastModified: file.lastModified,
+                order: index + 1,
+              };
+            }),
+          ).then((items) => {
+            setForm((prev) => ({
+              ...prev,
+              courseMaterials: items.filter((item) => item !== null),
+            }));
+            setMissing(names.filter((_, i) => !items[i]));
+            setRestoringFiles(false);
+          });
+        }
         setRestored(true);
-        setMoreOpen(optionalBriefFields.some((k) => fields[k]));
+        setExpanded(true);
         return;
       }
     } catch {
@@ -507,24 +560,33 @@ function TeacherHomeForm() {
           : { ...prev, grade: brief.grade, objectives: brief.objectives },
       );
   }, [draftKey, session]);
-  useEffect(() => {
-    if (!draftKey || !draftReady.current || submitted.current || !changed.current) return;
-    const { courseMaterials, ...fields } = form;
-    const savedAt = new Date().toISOString();
-    try {
+  const saveDraft = useCallback(
+    (savedAt: string, handoffId?: string) => {
+      const { courseMaterials, ...fields } = form;
       localStorage.setItem(
         draftKey,
         JSON.stringify({
           savedAt,
           fields,
+          handoffId,
+          narrationOn,
           files: [...missing, ...courseMaterials.map((m) => m.name)],
+          fileIds: [...missing.map(() => null), ...courseMaterials.map((m) => m.id)],
         }),
       );
       setDraftTime(savedAt);
+    },
+    [form, draftKey, missing, narrationOn],
+  );
+
+  useEffect(() => {
+    if (!draftKey || !draftReady.current || restoringFiles || !changed.current) return;
+    try {
+      saveDraft(new Date().toISOString(), handoff.current);
     } catch {
       setDraftTime('failed');
     }
-  }, [form, draftKey, missing]);
+  }, [saveDraft, draftKey, restoringFiles]);
 
   const updateForm = useCallback(<K extends keyof FormState>(field: K, value: FormState[K]) => {
     changed.current = true;
@@ -532,7 +594,7 @@ function TeacherHomeForm() {
   }, []);
 
   const addCourseMaterials = (files: File[]) => {
-    if (preparingGenerate) return;
+    if (preparingGenerate || restoringFiles) return;
     changed.current = true;
     const dedupedFiles = dedupeCourseMaterialFiles(form.courseMaterials, files);
     const startOrder = form.courseMaterials.length + 1;
@@ -561,7 +623,7 @@ function TeacherHomeForm() {
 
   const removeCourseMaterial = useCallback(
     (id: string) => {
-      if (preparingGenerate) return;
+      if (preparingGenerate || restoringFiles) return;
       changed.current = true;
       setForm((prev) => ({
         ...prev,
@@ -570,11 +632,11 @@ function TeacherHomeForm() {
           .map((item, index) => ({ ...item, order: index + 1 })),
       }));
     },
-    [preparingGenerate],
+    [preparingGenerate, restoringFiles],
   );
 
   const handleMaterialFiles = (incomingFiles: File[]) => {
-    if (preparingGenerate) return;
+    if (preparingGenerate || restoringFiles) return;
     const supportedFiles = incomingFiles.filter((file) =>
       isMimeSupportedByProviders(
         { mimeType: file.type, fileName: file.name },
@@ -622,7 +684,8 @@ function TeacherHomeForm() {
     session.status === 'signed-in' &&
     (session.account.role === 'teacher' || session.account.role === 'org_admin') &&
     !!desk?.orgId;
-  const canSubmit = authorized && quoteOk && manageableClasses.length > 0 && !preparingGenerate;
+  const canSubmit =
+    authorized && quoteOk && manageableClasses.length > 0 && !preparingGenerate && !restoringFiles;
   const canGenerate = canSubmit && !!form.requirement.trim() && briefComplete;
 
   const acceptQuote = useCallback((ok: boolean) => setQuoteOk(ok), []);
@@ -643,7 +706,7 @@ function TeacherHomeForm() {
   );
 
   const handleGenerate = async () => {
-    if (preparingGenerate) return;
+    if (preparingGenerate || restoringFiles) return;
     if (!authorized) {
       setError(t('teacherWorkspace.generateNotAllowed'));
       return;
@@ -709,8 +772,9 @@ function TeacherHomeForm() {
         try {
           documentSources = [];
           for (const [index, item] of frozenMaterials.entries()) {
-            const storageKey = await storeDocumentBlob(item.file);
-            storedDocumentKeys.push(storageKey);
+            const reused = storedFiles.current.get(item.id);
+            const storageKey = reused ?? (await storeDocumentBlob(item.file));
+            if (!reused) storedDocumentKeys.push(storageKey);
             documentSources.push({
               id: item.id,
               name: item.name,
@@ -730,7 +794,11 @@ function TeacherHomeForm() {
           throw err;
         }
       }
+      const draftSavedAt = new Date().toISOString();
       const sessionState = {
+        draftKey,
+        draftSavedAt,
+        selection: selection.current,
         sessionId: nanoid(),
         requirements,
         pdfText: '',
@@ -746,13 +814,9 @@ function TeacherHomeForm() {
         currentStep: 'generating' as const,
         schoolNarrationEnabled: narrationOn,
       };
+      saveDraft(draftSavedAt, sessionState.sessionId);
       sessionStorage.setItem('generationSession', JSON.stringify(sessionState));
-      submitted.current = true;
-      try {
-        localStorage.removeItem(draftKey);
-      } catch {
-        /* draft storage optional */
-      }
+      changed.current = false;
       router.push('/generation-preview');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('upload.generateFailed'));
@@ -873,6 +937,7 @@ function TeacherHomeForm() {
             : '草稿仅保存在此浏览器 · ' + new Date(draftTime).toLocaleString()}
           <button
             type="button"
+            disabled={restoringFiles || preparingGenerate}
             className="ml-auto hover:underline"
             onClick={() => {
               if (!window.confirm('清空当前备课草稿和附件选择？')) return;
@@ -882,6 +947,11 @@ function TeacherHomeForm() {
                 setError('清除草稿失败');
                 return;
               }
+              if (handoff.current && pendingPreparation(draftKey, handoff.current))
+                sessionStorage.removeItem('generationSession');
+              handoff.current = undefined;
+              selection.current = undefined;
+              storedFiles.current.clear();
               changed.current = false;
               setExpanded(true);
               setForm(initialFormState);
@@ -897,7 +967,9 @@ function TeacherHomeForm() {
           </button>
         </div>
       ) : null}
-      {missing.length ? (
+      {restoringFiles ? (
+        <p role="status">正在恢复教材附件…</p>
+      ) : missing.length ? (
         <p role="status" className="mb-3 text-sm text-amber-700">
           请重新选择附件：{missing.join('、')}{' '}
           <button
@@ -959,7 +1031,10 @@ function TeacherHomeForm() {
             {renderBriefField('objectives', true)}
           </div>
 
-          <details className="group rounded-lg border border-border/70 bg-muted/10">
+          <details
+            open={(restored && filledExtras.length > 0) || undefined}
+            className="group rounded-lg border border-border/70 bg-muted/10"
+          >
             <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
               <ChevronRight
                 className="size-3.5 transition-transform group-open:rotate-90"
@@ -1009,7 +1084,10 @@ function TeacherHomeForm() {
                   type="button"
                   aria-pressed={narrationOn}
                   title={t('teacherWorkspace.narrationHint')}
-                  onClick={() => setNarrationOn((value) => !value)}
+                  onClick={() => {
+                    changed.current = true;
+                    setNarrationOn((value) => !value);
+                  }}
                   disabled={preparingGenerate}
                   className={cn(
                     'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',

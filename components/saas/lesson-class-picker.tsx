@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import type { LessonSelection } from '@/lib/saas/preparation-draft';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { DeskAccount } from '@/lib/saas/desk';
@@ -13,19 +14,25 @@ export interface SchoolLesson {
 }
 
 export function LessonClassPicker({
-  title,
+  title: suggestedTitle,
+  initialGrade,
+  selection,
+  onEdit,
   initialNarration = false,
   onPrepared,
 }: {
   title: string;
+  initialGrade: string;
+  selection?: LessonSelection;
+  onEdit: (change: LessonSelection & { grade?: string; narration?: boolean }) => void;
   initialNarration?: boolean;
   onPrepared: (lesson: SchoolLesson, enableTTS: boolean) => void | Promise<void>;
 }) {
   const [desk, setDesk] = useState<DeskAccount | null>(null);
-  const [classGroupId, setClassGroupId] = useState('');
-  const [grade, setGrade] = useState('');
-  const [subject, setSubject] = useState('');
-  const [enableTTS, setEnableTTS] = useState(initialNarration);
+  const title = selection?.title ?? suggestedTitle;
+  const grade = initialGrade;
+  const subject = selection?.subject ?? '';
+  const enableTTS = initialNarration;
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   useEffect(() => {
@@ -36,10 +43,6 @@ export function LessonClassPicker({
         const account: DeskAccount = await response.json();
         if (!active) return;
         setDesk(account);
-        const first = account.classes.find(
-          (group) => account.role === 'org_admin' || group.adminUserId === account.userId,
-        );
-        setClassGroupId(first?.id ?? '');
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -52,16 +55,34 @@ export function LessonClassPicker({
     desk?.classes.filter(
       (group) => desk.role === 'org_admin' || group.adminUserId === desk.userId,
     ) ?? [];
+  const selectedClass =
+    classes.find((group) => group.id === selection?.classGroupId)?.id ?? classes[0]?.id ?? '';
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-4 p-6">
       <h1 className="text-xl font-semibold">选择这节课所属的班级</h1>
       <p>{desk?.orgName}</p>
+      <label className="grid gap-1 text-sm">
+        课程名
+        <Input
+          aria-label="课程名"
+          value={title}
+          maxLength={200}
+          disabled={pending}
+          onChange={(e) => onEdit({ title: e.target.value })}
+        />
+        {title.trim() ? (
+          <span className="text-muted-foreground">最多 200 字。修改课程名不会改变备课要求。</span>
+        ) : (
+          <span className="text-destructive">请填写课程名</span>
+        )}
+      </label>
       {classes.length ? (
         <select
+          disabled={pending}
           aria-label="课程所属班级"
           className="rounded-md border bg-background p-2"
-          value={classGroupId}
-          onChange={(event) => setClassGroupId(event.target.value)}
+          value={selectedClass}
+          onChange={(event) => onEdit({ classGroupId: event.target.value })}
         >
           {classes.map((group) => (
             <option key={group.id} value={group.id}>
@@ -76,15 +97,20 @@ export function LessonClassPicker({
         aria-label="课程年级"
         placeholder="年级（如三年级）"
         value={grade}
+        disabled={pending}
         maxLength={40}
-        onChange={(e) => setGrade(e.target.value)}
+        onChange={(e) => onEdit({ grade: e.target.value })}
       />
+      {(!grade.trim() || grade.trim().length > 40) && (
+        <p className="text-sm text-destructive">请填写年级（最多 40 字）</p>
+      )}
       <Input
         aria-label="课程科目"
         placeholder="科目（如数学）"
         value={subject}
+        disabled={pending}
         maxLength={40}
-        onChange={(e) => setSubject(e.target.value)}
+        onChange={(e) => onEdit({ subject: e.target.value })}
       />
       <label className="flex items-start gap-2 text-sm">
         <input
@@ -92,7 +118,7 @@ export function LessonClassPicker({
           className="mt-0.5 size-4"
           checked={enableTTS}
           disabled={pending}
-          onChange={(event) => setEnableTTS(event.target.checked)}
+          onChange={(event) => onEdit({ narration: event.target.checked })}
           aria-describedby="school-narration-description"
         />
         <span>
@@ -108,7 +134,9 @@ export function LessonClassPicker({
         </p>
       ) : null}
       <Button
-        disabled={!classGroupId || pending}
+        disabled={
+          !selectedClass || !title.trim() || !grade.trim() || grade.trim().length > 40 || pending
+        }
         onClick={async () => {
           if (pending) return;
           setPending(true);
@@ -119,8 +147,8 @@ export function LessonClassPicker({
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({
                 action: 'prepare-lesson',
-                classGroupId,
-                title,
+                classGroupId: selectedClass,
+                title: title.trim(),
                 grade,
                 subject,
               }),
@@ -137,7 +165,11 @@ export function LessonClassPicker({
       >
         {pending ? '正在准备…' : '开始备课'}
       </Button>
-      <Link href="/">返回学校首页</Link>
+      {!pending && (
+        <Link href="/" replace>
+          返回修改备课信息
+        </Link>
+      )}
     </main>
   );
 }
