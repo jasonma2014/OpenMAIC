@@ -44,6 +44,10 @@ export async function generateSchoolLesson(
           const result = await generateClassroom(input, {
             baseUrl,
             stageId,
+            draft: control.checkpoint.draft,
+            saveDraft: async (draft) => {
+              await control.saveCheckpoint({ ...control.checkpoint, draft });
+            },
             // The job can only report completion after its document commits.
             onProgress: async (progress) => {
               if (progress.step !== 'completed') await onProgress(progress);
@@ -55,7 +59,9 @@ export async function generateSchoolLesson(
             mediaClassroomId: result.mediaClassroomId,
           };
         }
-        await control.saveCheckpoint({ ...control.checkpoint, generated });
+        // Replace the text draft in the same guarded write. Don't retain a
+        // second copy of the scenes once the media pass is complete.
+        await control.saveCheckpoint({ generated });
       }
       const assets = { ...(control.checkpoint.assets ?? {}) };
       const recordAsset = async (url: string, assetId: string) => {

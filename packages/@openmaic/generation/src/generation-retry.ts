@@ -126,11 +126,33 @@ function unwrapErrors(value: unknown): unknown[] {
   return nested;
 }
 
+// A provider can report a depleted trial as HTTP 429. Retrying such a
+// request (including a wrapped SDK error) cannot refill the account.
+function quotaMessage(message: string): boolean {
+  return /\b(?:insufficient_quota|insufficient_balance|free_?quota_?(?:exhausted|usedup)|free_?trial_?(?:exhausted|quotaexhausted)|billing_hard_limit_reached|account_arrearage)\b|(?:free (?:trial|tier) quota|free credits?|account balance|prepaid quota|token (?:balance|package))[^.\n]{0,85}(?:exhausted|used up|depleted|insufficient)|postpaid billing is not enabled|(?:免费|试用|体验)(?:额度|配额|包).{0,16}(?:用完|不足|用尽|耗尽)|账户余额不足/i.test(
+    message,
+  );
+}
+
+export function isProviderQuotaExhausted(error: unknown, seen = new Set<unknown>()): boolean {
+  if (!error || seen.has(error)) return false;
+  seen.add(error);
+  if (typeof error === 'string') return quotaMessage(error);
+  if (!isRecord(error) || isAbortError(error)) return false;
+  if (
+    ['message', 'code', 'responseBody'].some((key) => quotaMessage(stringField(error, key) ?? ''))
+  )
+    return true;
+  return [...unwrapErrors(error), error.data, error.error].some((item) =>
+    isProviderQuotaExhausted(item, seen),
+  );
+}
+
 export function isRetryableGenerationError(error: unknown, seen = new Set<unknown>()): boolean {
   if (!error || seen.has(error)) return false;
   seen.add(error);
 
-  if (isAbortError(error)) return false;
+  if (isAbortError(error) || isProviderQuotaExhausted(error)) return false;
 
   if (isRecord(error)) {
     const explicitRetryable = booleanField(error, 'isRetryable');

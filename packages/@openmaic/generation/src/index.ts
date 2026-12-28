@@ -25,6 +25,7 @@ export { buildCompleteScene } from './scene-builder.js';
 export type { BuildCompleteSceneOptions } from './scene-builder.js';
 export {
   isAbortError,
+  isProviderQuotaExhausted,
   isRetryableGenerationError,
   withGenerationRetry,
 } from './generation-retry.js';

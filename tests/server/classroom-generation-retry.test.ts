@@ -187,6 +187,68 @@ describe('classroom scene generation retries', () => {
     );
   });
 
+  it('saves the outline before the first slide and reuses it after a provider switch', async () => {
+    const { generateClassroom } = await import('@/lib/server/classroom-generation');
+    const quota = Object.assign(
+      new Error(
+        'The free trial quota for the service has been exhausted and postpaid billing is not enabled, so the service cannot be accessed.',
+      ),
+      { statusCode: 429, isRetryable: true },
+    );
+    mocks.generateSceneContent.mockRejectedValueOnce(quota).mockResolvedValue(slideContent);
+    const saveDraft = vi.fn(
+      async (_draft: import('@/lib/server/classroom-generation').ClassroomDraft) => {},
+    );
+    const input = { requirement: 'A school lesson' };
+    const options = { baseUrl: 'http://localhost', stageId: 'school-lesson-1', saveDraft };
+    await expect(generateClassroom(input, options)).rejects.toBe(quota);
+    const draft = saveDraft.mock.calls[0][0];
+    expect(draft).toMatchObject({ plan: { outlines: [outline] }, scenes: [], nextIndex: 0 });
+    expect(mocks.generateSceneContent).toHaveBeenCalledTimes(1);
+    const result = await generateClassroom(input, { ...options, draft });
+    expect(result.scenes).toHaveLength(1);
+    expect(mocks.generateSceneOutlinesFromRequirements).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops on trial exhaustion and resumes the pending actions without regenerating paid outputs', async () => {
+    const { generateClassroom } = await import('@/lib/server/classroom-generation');
+    const failure = Object.assign(
+      new Error(
+        'The free trial quota for the service has been exhausted and postpaid billing is not enabled',
+      ),
+      { statusCode: 429, isRetryable: true },
+    );
+    mocks.generateSceneOutlinesFromRequirements.mockResolvedValueOnce({
+      success: true,
+      data: {
+        languageDirective: 'Use English.',
+        outlines: [outline, { ...outline, id: 'two', order: 2, title: 'Second' }],
+      },
+    });
+    mocks.generateSceneContent.mockResolvedValue(slideContent);
+    mocks.generateSceneActions.mockResolvedValueOnce([]).mockRejectedValueOnce(failure);
+    let draft: import('@/lib/server/classroom-generation').ClassroomDraft | undefined;
+    const options = {
+      stageId: 'school-lesson-1',
+      baseUrl: 'http://localhost',
+      saveDraft: async (value: import('@/lib/server/classroom-generation').ClassroomDraft) => {
+        draft = JSON.parse(JSON.stringify(value));
+      },
+    };
+    const input = { requirement: '课堂' };
+    await expect(generateClassroom(input, options)).rejects.toBe(failure);
+    expect(draft).toMatchObject({
+      nextIndex: 1,
+      content: slideContent,
+      scenes: [{ stageId: options.stageId }],
+    });
+    const result = await generateClassroom(input, { ...options, draft });
+    expect(result.scenes).toHaveLength(2);
+    expect(mocks.generateSceneOutlinesFromRequirements).toHaveBeenCalledTimes(1);
+    expect(mocks.generateSceneContent).toHaveBeenCalledTimes(2);
+    expect(mocks.generateSceneActions).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps the school-reserved lesson id throughout generation', async () => {
     mocks.generateSceneContent.mockResolvedValue(slideContent);
     const { generateClassroom } = await import('@/lib/server/classroom-generation');

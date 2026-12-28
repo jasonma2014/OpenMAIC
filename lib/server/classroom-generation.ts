@@ -7,6 +7,9 @@ import {
   generateSceneActions,
   generateSceneContent,
   isAbortError,
+  isProviderQuotaExhausted,
+  type SceneOutline,
+  type GeneratedSceneContent,
   PBLGenerationError,
   withGenerationRetry,
   type AICallFn,
@@ -120,10 +123,21 @@ export interface GenerateClassroomResult {
   warning?: string;
 }
 
-function createInMemoryStore(stage: Stage): StageStore {
+/** Text-only draft, kept before any attempt-specific media URLs are assigned.
+ * The cursor counts processed outlines (including skipped pages), not scenes.
+ * Each page has two model outputs: save the body before requesting actions. */
+export interface ClassroomDraft {
+  plan: { languageDirective: string; courseTitle?: string; outlines: SceneOutline[] };
+  agents?: AgentInfo[];
+  scenes: Scene[];
+  nextIndex: number;
+  content?: GeneratedSceneContent;
+}
+
+function createInMemoryStore(stage: Stage, scenes: Scene[] = []): StageStore {
   let state = {
     stage: stage as Stage | null,
-    scenes: [] as Scene[],
+    scenes,
     currentSceneId: null as string | null,
     mode: 'playback' as const,
   };
@@ -269,19 +283,33 @@ export async function generateClassroom(
     baseUrl: string;
     /** Durable school lesson ID; local files still use a fresh reservation. */
     stageId?: string;
+    draft?: ClassroomDraft;
+    saveDraft?: (draft: ClassroomDraft) => Promise<void>;
     signal?: AbortSignal;
     onProgress?: (progress: ClassroomGenerationProgress) => Promise<void> | void;
   },
 ): Promise<GenerateClassroomResult> {
   const { requirement, pdfContent } = input;
+  const draft = options.draft;
+  if (
+    draft &&
+    (!options.stageId ||
+      draft.scenes.some((scene) => scene.stageId !== options.stageId) ||
+      !Number.isInteger(draft.nextIndex) ||
+      draft.nextIndex < 0 ||
+      draft.nextIndex > draft.plan.outlines.length)
+  ) {
+    throw new Error('Invalid school generation draft');
+  }
   const slidePresentation = options.stageId !== undefined && input.enableTTS === false;
 
-  await options.onProgress?.({
-    step: 'initializing',
-    progress: 5,
-    message: 'Initializing classroom generation',
-    scenesGenerated: 0,
-  });
+  if (!draft)
+    await options.onProgress?.({
+      step: 'initializing',
+      progress: 5,
+      message: 'Initializing classroom generation',
+      scenesGenerated: 0,
+    });
 
   const {
     model: languageModel,
@@ -318,6 +346,7 @@ export async function generateClassroom(
           { role: 'user', content: userPrompt },
         ],
         maxOutputTokens: modelInfo?.outputWindow,
+        ...(options.stageId ? { maxRetries: 0 } : {}),
       },
       'generate-classroom',
       undefined,
@@ -440,6 +469,7 @@ export async function generateClassroom(
             { role: 'user', content: userPrompt },
           ],
           maxOutputTokens: outputWindow,
+          ...(options.stageId ? { maxRetries: 0 } : {}),
         },
         'generate-classroom',
         undefined,
@@ -484,6 +514,7 @@ export async function generateClassroom(
           { role: 'user', content: userPrompt },
         ],
         maxOutputTokens: 256,
+        ...(options.stageId ? { maxRetries: 0 } : {}),
       },
       'web-search-query-rewrite',
       undefined,
@@ -498,16 +529,17 @@ export async function generateClassroom(
   const vocationalActive = resolveVocationalActive(requirements);
   const pdfText = pdfContent?.text || undefined;
 
-  await options.onProgress?.({
-    step: 'researching',
-    progress: 10,
-    message: 'Researching topic',
-    scenesGenerated: 0,
-  });
+  if (!draft)
+    await options.onProgress?.({
+      step: 'researching',
+      progress: 10,
+      message: 'Researching topic',
+      scenesGenerated: 0,
+    });
 
   // Web search (optional, graceful degradation)
   let researchContext: string | undefined;
-  if (input.enableWebSearch) {
+  if (!draft && input.enableWebSearch) {
     const webSearchConfig = resolveClassroomWebSearchConfig(input);
     if (webSearchConfig) {
       // Re-resolve the query-rewrite model only when explicitly routed. If
@@ -551,6 +583,7 @@ export async function generateClassroom(
           log.info(`Web search returned ${searchResult.sources.length} sources`);
         }
       } catch (e) {
+        if (isProviderQuotaExhausted(e)) throw e;
         log.warn('Web search failed, continuing without search context:', e);
       }
     } else {
@@ -558,37 +591,42 @@ export async function generateClassroom(
     }
   }
 
-  await options.onProgress?.({
-    step: 'generating_outlines',
-    progress: 15,
-    message: 'Generating scene outlines',
-    scenesGenerated: 0,
-  });
+  let plan = draft?.plan;
+  if (!plan) {
+    await options.onProgress?.({
+      step: 'generating_outlines',
+      progress: 15,
+      message: 'Generating scene outlines',
+      scenesGenerated: 0,
+    });
 
-  const outlinesResult = await generateSceneOutlinesFromRequirements(
-    slidePresentation
-      ? {
-          ...requirements,
-          requirement: `${requirement}\n\nPrepare a static slide presentation. Use only slide scenes. Present experiments as diagrams or worked examples, and present questions and explanations as ordinary slides. Do not create interactive widgets, quizzes, or project-based learning scenes.`,
-        }
-      : requirements,
-    pdfText,
-    undefined,
-    aiCall,
-    {
-      imageGenerationEnabled: input.enableImageGeneration,
-      videoGenerationEnabled: input.enableVideoGeneration,
-      researchContext,
-      // NO teacherContext — agents haven't been generated yet
-    },
-  );
+    const outlinesResult = await generateSceneOutlinesFromRequirements(
+      slidePresentation
+        ? {
+            ...requirements,
+            requirement: `${requirement}\n\nPrepare a static slide presentation. Use only slide scenes. Present experiments as diagrams or worked examples, and present questions and explanations as ordinary slides. Do not create interactive widgets, quizzes, or project-based learning scenes.`,
+          }
+        : requirements,
+      pdfText,
+      undefined,
+      aiCall,
+      {
+        imageGenerationEnabled: input.enableImageGeneration,
+        videoGenerationEnabled: input.enableVideoGeneration,
+        researchContext,
+        // NO teacherContext — agents haven't been generated yet
+      },
+    );
 
-  if (!outlinesResult.success || !outlinesResult.data) {
-    log.error('Failed to generate outlines:', outlinesResult.error);
-    throw new Error(outlinesResult.error || 'Failed to generate scene outlines');
+    if (!outlinesResult.success || !outlinesResult.data) {
+      log.error('Failed to generate outlines:', outlinesResult.error);
+      throw new Error(outlinesResult.error || 'Failed to generate scene outlines');
+    }
+
+    plan = outlinesResult.data;
+    await options.saveDraft?.({ plan, scenes: [], nextIndex: 0 });
   }
-
-  const { languageDirective, courseTitle, outlines: generatedOutlines } = outlinesResult.data;
+  const { languageDirective, courseTitle, outlines: generatedOutlines } = plan;
   // Enforce the format even when the model ignores the prompt.
   const outlines = slidePresentation
     ? generatedOutlines.map((outline) => ({ ...outline, type: 'slide' as const }))
@@ -597,24 +635,28 @@ export async function generateClassroom(
     `Generated ${outlines.length} scene outlines (languageDirective: ${languageDirective}, courseTitle: ${courseTitle ?? 'n/a'})`,
   );
 
-  await options.onProgress?.({
-    step: 'generating_outlines',
-    progress: 30,
-    message: `Generated ${outlines.length} scene outlines`,
-    scenesGenerated: 0,
-    totalScenes: outlines.length,
-  });
+  if (!draft)
+    await options.onProgress?.({
+      step: 'generating_outlines',
+      progress: 30,
+      message: `Generated ${outlines.length} scene outlines`,
+      scenesGenerated: 0,
+      totalScenes: outlines.length,
+    });
 
   // Resolve agents based on agentMode — now AFTER outlines so we can use languageDirective
   let agents: AgentInfo[];
   const agentMode = input.agentMode || 'default';
-  if (agentMode === 'generate') {
+  if (draft?.agents) {
+    agents = draft.agents;
+  } else if (agentMode === 'generate') {
     log.info('Generating custom agent profiles via LLM...');
     try {
       const agentProfilesCall = await getAgentProfilesAiCall();
       agents = await generateAgentProfiles(requirement, languageDirective, agentProfilesCall);
       log.info(`Generated ${agents.length} agent profiles`);
     } catch (e) {
+      if (isProviderQuotaExhausted(e)) throw e;
       log.warn('Agent profile generation failed, falling back to defaults:', e);
       agents = getDefaultAgents();
     }
@@ -658,13 +700,24 @@ export async function generateClassroom(
   // media off to the school job for import (including checkpoint recovery).
   let keepReservation = false;
   try {
-    const store = createInMemoryStore(stage);
+    // Restore the durable lesson, never an old executor's reserved media directory.
+    const store = createInMemoryStore(stage, draft?.scenes.slice() ?? []);
+    const savePage = async (nextIndex: number, content?: GeneratedSceneContent) => {
+      await options.saveDraft?.({
+        plan,
+        agents,
+        nextIndex,
+        scenes: store.getState().scenes,
+        ...(content && { content }),
+      });
+    };
     const api = createStageAPI(store);
 
     log.info('Stage 2: Generating scene content and actions...');
-    let generatedScenes = 0;
+    let generatedScenes = store.getState().scenes.length;
 
     for (const [index, outline] of outlines.entries()) {
+      if (index < (draft?.nextIndex ?? 0)) continue;
       const safeOutline = slidePresentation
         ? outline
         : applyOutlineFallbacks(outline, true, { allowProceduralSkill: vocationalActive });
@@ -697,44 +750,49 @@ export async function generateClassroom(
       // Resolve this scene's content model lazily, per outline type. The package
       // gets the provider-bound AICallFn and the app injects its agentic PBL loop
       // as the classified fallback, preserving single-call → loop routing.
-      const contentCall = await resolveSceneContentCall(safeOutline.type);
-      const content = await (async () => {
-        try {
-          return await withGenerationRetry(
-            () =>
-              generateSceneContent(safeOutline, contentCall.aiCall, {
-                agents,
-                languageDirective,
-                logger: log,
-                allowProceduralSkill: vocationalActive,
-                ...(safeOutline.type === 'pbl'
-                  ? {
-                      pblLoopFallback: (input) =>
-                        generatePBLV2Project(
-                          input,
-                          contentCall.model,
-                          callLLM,
-                          { logger: log },
-                          contentCall.thinking,
-                        ),
-                    }
-                  : {}),
-              }),
-            {
-              label: `scene ${index + 1}/${outlines.length} content`,
-              shouldRetryResult: (result) => result === null,
-              onRetry: (event) => reportSceneRetry('content', event),
-            },
-          );
-        } catch (error) {
-          return containPBLGenerationError(error, safeOutline.title);
-        }
-      })();
+      const savedContent = draft?.nextIndex === index ? draft.content : undefined;
+      const content =
+        savedContent ??
+        (await (async () => {
+          const contentCall = await resolveSceneContentCall(safeOutline.type);
+          try {
+            return await withGenerationRetry(
+              () =>
+                generateSceneContent(safeOutline, contentCall.aiCall, {
+                  agents,
+                  languageDirective,
+                  logger: log,
+                  allowProceduralSkill: vocationalActive,
+                  ...(safeOutline.type === 'pbl'
+                    ? {
+                        pblLoopFallback: (input) =>
+                          generatePBLV2Project(
+                            input,
+                            contentCall.model,
+                            callLLM,
+                            { logger: log },
+                            contentCall.thinking,
+                          ),
+                      }
+                    : {}),
+                }),
+              {
+                label: `scene ${index + 1}/${outlines.length} content`,
+                shouldRetryResult: (result) => result === null,
+                onRetry: (event) => reportSceneRetry('content', event),
+              },
+            );
+          } catch (error) {
+            if (isProviderQuotaExhausted(error)) throw error;
+            return containPBLGenerationError(error, safeOutline.title);
+          }
+        })());
       if (!content) {
         log.warn(`Skipping scene "${safeOutline.title}" — content generation failed`);
         continue;
       }
 
+      if (!savedContent) await savePage(index, content);
       const actionsAiCall = await getSceneActionsAiCall();
       const actions = await withGenerationRetry(
         () =>
@@ -756,6 +814,7 @@ export async function generateClassroom(
       }
 
       generatedScenes += 1;
+      await savePage(index + 1);
       const progressEnd = 30 + Math.floor(((index + 1) / Math.max(outlines.length, 1)) * 60);
       await options.onProgress?.({
         step: 'generating_scenes',

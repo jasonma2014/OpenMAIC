@@ -55,7 +55,7 @@ import type {
   AICallFn,
 } from './pipeline-types.js';
 import { noopGenerationLogger, type GenerationLogger } from './logger.js';
-import { isAbortError } from './generation-retry.js';
+import { isAbortError, isProviderQuotaExhausted } from './generation-retry.js';
 import { generatePBLV2ProjectSingleCall } from './pbl/planner-single-call.js';
 import { PlannerV2Error } from './pbl/planner-core.js';
 import type { PBLPlannerV2Input } from './pbl/types.js';
@@ -1123,6 +1123,7 @@ async function generatePBLSceneContent(
     );
     return { projectV2 };
   } catch (singleCallError) {
+    if (isProviderQuotaExhausted(singleCallError)) throw singleCallError;
     const message =
       singleCallError instanceof PlannerV2Error
         ? `validation failed: ${singleCallError.message}`
@@ -1148,6 +1149,7 @@ async function generatePBLSceneContent(
         );
         return { projectV2 };
       } catch (fallbackError) {
+        if (isProviderQuotaExhausted(fallbackError)) throw fallbackError;
         throw new PBLGenerationError(
           `PBL v2 generation failed for "${outline.title}" after all planner attempts.`,
           {

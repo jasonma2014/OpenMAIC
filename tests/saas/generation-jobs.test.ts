@@ -221,6 +221,37 @@ it('requeues an interrupted attempt and fails explicitly when retries run out', 
   }
 });
 
+it('stops a wrapped quota failure on the first attempt and keeps the private draft for manual recovery', async () => {
+  const lessonId = await startJobFor('免费额度耗尽');
+  const draft = { plan: { languageDirective: 'Chinese', outlines: [] }, nextIndex: 0, scenes: [] };
+  const error = Object.assign(new Error('HTTP 429'), {
+    isRetryable: true,
+    data: { error: { code: 'insufficient_quota' } },
+  });
+  await runSchoolGeneration(db, lessonId, async (_input, _progress, control) => {
+    await control.saveCheckpoint({ draft });
+    throw new Error('Model call failed', { cause: error });
+  });
+  const job = await readSchoolGeneration(db, actor, lessonId);
+  expect(job).toMatchObject({
+    status: 'failed',
+    attempts: 1,
+    failureKind: 'model_quota',
+    savedOutline: true,
+    error: expect.stringContaining('额度已用完'),
+  });
+  expect(job).not.toHaveProperty('draft');
+  const produce = vi.fn(
+    async (_input: unknown, _progress: unknown, control: { checkpoint: unknown }) => {
+      expect(control.checkpoint).toEqual({ draft });
+    },
+  );
+  await expect(runSchoolGeneration(db, lessonId, produce)).resolves.toBe(false);
+  await expect(runSchoolGeneration(db, lessonId, produce, 1)).resolves.toBe(true);
+  expect(produce).toHaveBeenCalledTimes(1);
+  expect(await readSchoolGeneration(db, actor, lessonId)).not.toHaveProperty('failureKind');
+});
+
 it('stops automatic retries when PostgreSQL storage is full', async () => {
   const lessonId = await startJobFor('数据库容量不足');
   const produce = () =>

@@ -3,6 +3,7 @@
  * Also contains outline fallback logic.
  */
 
+import { isProviderQuotaExhausted } from './generation-retry.js';
 import { nanoid } from 'nanoid';
 import { MAX_PDF_CONTENT_CHARS, MAX_VISION_IMAGES } from './constants.js';
 import { parseJsonResponse } from './json-repair.js';
@@ -181,6 +182,8 @@ export async function generateSceneOutlinesFromRequirements(
 
     return { success: true, data: { languageDirective, courseTitle, outlines: result } };
   } catch (error) {
+    // Keep the structured provider error inside the generation boundary.
+    if (isProviderQuotaExhausted(error)) throw error;
     return { success: false, error: String(error) };
   }
 }

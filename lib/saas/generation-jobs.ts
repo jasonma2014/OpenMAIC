@@ -1,4 +1,5 @@
 import { lessonScope, visibleLesson } from './lesson-scope';
+import { isProviderQuotaExhausted } from '@openmaic/generation';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -9,6 +10,7 @@ import { SchoolError } from './school';
 import { assertLessonBrief, composeLessonRequirement, LessonCraftError } from './lesson-craft';
 import { rememberLessonBrief } from './lesson-brief';
 import type {
+  ClassroomDraft,
   GenerateClassroomInput,
   GenerateClassroomResult,
 } from '@/lib/server/classroom-generation';
@@ -23,6 +25,7 @@ export interface SchoolGenerationProgress {
   progress: number;
   scenesGenerated: number;
   totalScenes?: number;
+  failureKind?: 'model_quota';
 }
 export interface SchoolGenerationJob extends SchoolGenerationProgress {
   stageId: string;
@@ -30,11 +33,14 @@ export interface SchoolGenerationJob extends SchoolGenerationProgress {
   attempts: number;
   maxAttempts: number;
   error?: string;
+  savedOutline?: boolean;
+  savedPages?: number;
 }
 
 /**
  * Durable breakpoints for one generation job.
  *
+ * `draft` holds the outline, completed scenes and pending body while generating.
  * `generated` keeps the classroom produced by the model so a retry after a
  * crash can skip the paid generation step instead of paying for it twice.
  * `assets` maps a generated media URL to the asset id it was imported as, so
@@ -42,6 +48,7 @@ export interface SchoolGenerationJob extends SchoolGenerationProgress {
  * write, which is the last step before the job completes.
  */
 export interface SchoolGenerationCheckpoint {
+  draft?: ClassroomDraft;
   generated?: {
     stage: GenerateClassroomResult['stage'];
     scenes: GenerateClassroomResult['scenes'];
@@ -159,10 +166,15 @@ export async function readSchoolGeneration(
   const found = await db.query<{
     status: SchoolGenerationJob['status'];
     progress: SchoolGenerationProgress;
+    saved_outline: boolean;
+    saved_pages: number;
     error: string | null;
     attempts: number;
   }>(
-    'SELECT status, progress, error, attempts FROM saas_generation_jobs WHERE stage_id = $1 AND org_id = $2',
+    `SELECT status, progress, error, attempts,
+            checkpoint->'draft'->'plan' IS NOT NULL AS saved_outline,
+            coalesce(jsonb_array_length(checkpoint->'draft'->'scenes'),jsonb_array_length(checkpoint->'generated'->'scenes'),0) AS saved_pages
+       FROM saas_generation_jobs WHERE stage_id = $1 AND org_id = $2`,
     [stageId, actor.orgId],
   );
   const row = found.rows[0];
@@ -171,6 +183,8 @@ export async function readSchoolGeneration(
         stageId,
         status: row.status,
         ...row.progress,
+        ...(row.saved_outline ? { savedOutline: true } : {}),
+        ...(row.saved_pages ? { savedPages: row.saved_pages } : {}),
         attempts: row.attempts,
         maxAttempts: Math.max(generationMaxAttempts(), row.attempts),
         ...(row.error ? { error: row.error } : {}),
@@ -201,6 +215,7 @@ export async function claimSchoolGenerationJob(
     `UPDATE saas_generation_jobs
         SET status = 'running',
             attempts = attempts + 1,
+            progress = progress - 'failureKind',
             lease_token = $2,
             lease_expires_at = now() + ($3::int * interval '1 millisecond'),
             started_at = coalesce(started_at, now()),
@@ -330,10 +345,17 @@ export async function failSchoolGenerationJob(
   const attempts = row.attempts;
   const storageFull =
     input.errors instanceof Error && 'code' in input.errors && input.errors.code === '53100';
-  const canRetry = !storageFull && (input.retryable ?? true) && attempts < generationMaxAttempts();
+  const providerQuota = isProviderQuotaExhausted(input.errors);
+  const canRetry =
+    !storageFull &&
+    !providerQuota &&
+    (input.retryable ?? true) &&
+    attempts < generationMaxAttempts();
   const message = storageFull
     ? '数据库存储空间不足，备课任务未完成。请恢复数据库容量后再重试。'
-    : terminalFailureMessage(attempts);
+    : providerQuota
+      ? '模型可用额度已用完，已停止自动重试。请联系管理员确认免费额度或更换可用模型，再手动重试。'
+      : terminalFailureMessage(attempts);
   await db.query(
     `UPDATE saas_generation_jobs
         SET status = $3,
@@ -349,11 +371,19 @@ export async function failSchoolGenerationJob(
       leaseToken,
       canRetry ? 'queued' : 'failed',
       canRetry ? null : message,
-      JSON.stringify(canRetry ? { step: 'retrying' } : { step: 'failed' }),
+      JSON.stringify(
+        canRetry
+          ? { step: 'retrying' }
+          : { step: 'failed', ...(providerQuota && { failureKind: 'model_quota' }) },
+      ),
     ],
   );
   if (!canRetry)
-    console.error('School generation failed', { stageId, attempts, errors: input.errors });
+    console.error('School generation failed', {
+      stageId,
+      attempts,
+      errors: providerQuota ? 'MODEL_QUOTA' : input.errors,
+    });
   return canRetry ? 'retried' : 'failed';
 }
 
@@ -490,7 +520,11 @@ export async function runSchoolGeneration(
     }
     const code = error instanceof Error && 'code' in error ? error.code : undefined;
     const errorCode = typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : '';
-    const reason = error instanceof Error ? error.message : 'Unknown error';
+    const reason = isProviderQuotaExhausted(error)
+      ? 'MODEL_QUOTA'
+      : error instanceof Error
+        ? error.message
+        : 'Unknown error';
     console.error(
       `School generation attempt failed (stage=${stageId}, attempt=${job.attempt}): ${errorCode} ${reason}`,
     );

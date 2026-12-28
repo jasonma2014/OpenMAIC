@@ -140,7 +140,9 @@ export function SchoolGenerationProgress({
               {job.ttsFailed ? `${job.ttsFailed} 段旁白未生成。` : ''}请预览检查后再发布。
             </p>
           ) : null}
-          {job.attempts > 1 && job.status !== 'succeeded' ? (
+          {job.failureKind === 'model_quota' ? (
+            <p className="text-sm text-muted-foreground">第 {job.attempts} 次尝试后已停止。</p>
+          ) : job.attempts > 1 && job.status !== 'succeeded' ? (
             <p className="text-muted-foreground">
               第 {job.attempts} / {job.maxAttempts} 次尝试
             </p>
@@ -168,14 +170,20 @@ export function SchoolGenerationProgress({
       ) : null}
       {job?.status === 'failed' ? (
         <p className="text-sm text-muted-foreground">
-          已保留 {job.scenesGenerated || 0} 页的生成进度。
-          {job.scenesGenerated ? '重试会优先使用已保存的内容。' : '尚未保存完整课件。'}{' '}
+          {job.savedOutline ? '已保存大纲。' : null}
+          已保留 {job.savedPages ?? job.scenesGenerated ?? 0} 页的生成进度。
+          {job.savedOutline || job.savedPages || job.scenesGenerated
+            ? '重试会优先使用已保存的内容。'
+            : '尚未保存完整课件。'}{' '}
           需要联系管理员时请提供任务号：{stageId}
         </p>
       ) : null}
       {job?.status === 'failed' && estimate ? (
         <section className="space-y-3 rounded-xl border p-4" aria-label="确认重试费用">
           <p>
+            {job.failureKind === 'model_quota' ? (
+              <span className="block">请先确认模型额度已恢复。直接重试仍可能失败。</span>
+            ) : null}
             按整课估算约 ¥{formatBalanceYuan(estimate.price)}，余额 ¥
             {formatBalanceYuan(estimate.balance)}。从已保存的步骤继续，新增费用按实际调用结算。
           </p>
