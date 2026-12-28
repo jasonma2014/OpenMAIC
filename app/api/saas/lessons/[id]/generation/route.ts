@@ -1,10 +1,15 @@
-import { markupBps } from '@/lib/saas/billing';
-import { quoteLessonRetail } from '@/lib/saas/quote';
+import { lessonQuote } from '@/lib/saas/lesson-credits';
+
 import { after, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { saasPrincipalFromHeaders } from '@/lib/saas/principal';
 import { openSaasDb } from '@/lib/saas/db';
-import { readSchoolGeneration, startSchoolGeneration } from '@/lib/saas/generation-jobs';
+import {
+  claimSchoolGenerationJob,
+  InsufficientCredits,
+  readSchoolGeneration,
+  startSchoolGeneration,
+} from '@/lib/saas/generation-jobs';
 import { generateSchoolLesson } from '@/lib/saas/generation-runner';
 import { guardSaasAction } from '@/lib/saas/guard';
 import { saasErrorResponse } from '@/lib/saas/http';
@@ -15,6 +20,7 @@ import { apiError, apiSuccess } from '@/lib/server/api-response';
 export const runtime = 'nodejs';
 export const maxDuration = 800;
 const inputSchema = z.object({
+  maxPoints: z.number().int().positive().optional(),
   requirement: z.string().trim().min(1).max(20_000),
   lessonBrief: z.object({
     grade: z.string().trim().min(1),
@@ -67,30 +73,39 @@ export async function POST(req: NextRequest, { params }: Params) {
         return apiError('INVALID_REQUEST', 403, '没有权限查看或生成课程');
       throw error;
     }
-    const raw = (await req.json().catch(() => null)) as { retry?: unknown } | null;
+    const raw = (await req.json().catch(() => null)) as {
+      retry?: unknown;
+      maxPoints?: unknown;
+    } | null;
     // Retrying a failed job is an explicit paid action. Opening, refreshing, or
     // revisiting a record only reads GET and never reaches this branch.
     if (raw?.retry === true) {
       if (!existing) return apiError('INVALID_REQUEST', 404, '这节课还没有开始生成');
       if (existing.status === 'failed') {
-        const budget = quoteLessonRetail(
-          new Date(),
-          markupBps(process.env.OPENMAIC_SAAS_MARKUP_BPS),
+        const retryMax = existing.credits?.max ?? existing.retryQuote?.max;
+        if (raw.maxPoints !== undefined && retryMax !== raw.maxPoints)
+          return apiError('INVALID_REQUEST', 409, '积分预估已变化，请刷新后重新确认。');
+        const lease = await claimSchoolGenerationJob(db, id, existing.attempts);
+        if (lease) after(() => generateSchoolLesson(id, actor.orgId, req.nextUrl.origin, lease));
+        return apiSuccess(
+          { job: await readSchoolGeneration(db, actor, id), retrying: !!lease },
+          202,
         );
-        if (actor.balanceMilliYuan < budget)
-          return apiError('INVALID_REQUEST', 402, '余额不足，未发起重试');
-        after(() => generateSchoolLesson(id, actor.orgId, req.nextUrl.origin, existing.attempts));
-        return apiSuccess({ job: existing, retrying: true }, 202);
       }
       return apiSuccess({ job: existing });
     }
     if (existing) return apiSuccess({ job: existing });
     const parsed = inputSchema.safeParse(raw);
     if (!parsed.success) return apiError('INVALID_REQUEST', 400, '备课内容格式不正确');
-    const started = await startSchoolGeneration(db, actor, id, parsed.data);
+    const { maxPoints, ...options } = parsed.data;
+    if (maxPoints !== undefined && maxPoints !== lessonQuote(options).max)
+      return apiError('INVALID_REQUEST', 409, '积分预估已变化，请刷新后重新确认。');
+    const started = await startSchoolGeneration(db, actor, id, options);
     if (started.created) after(() => generateSchoolLesson(id, actor.orgId, req.nextUrl.origin));
     return apiSuccess({ job: started.job }, 202);
   } catch (error) {
+    if (error instanceof InsufficientCredits)
+      return apiError('INVALID_REQUEST', 402, error.message);
     return saasErrorResponse(error);
   }
 }

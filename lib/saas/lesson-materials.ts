@@ -19,7 +19,7 @@ async function readMaterial(source: SessionDocumentSource, classGroupId: string)
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 413) throw new Error('附件过大，请压缩或拆分后重新上传。');
-    if (response.status === 402) throw new Error('学校额度不足，请补充额度后重试。');
+    if (response.status === 402) throw new Error('学校可用积分不足，请联系管理员补充积分后重试。');
     if (response.status === 403 || response.status === 401)
       throw new Error('请核对登录状态和班级备课权限后重试。');
     if (response.status === 422 && typeof body?.error === 'string') throw new Error(body.error);

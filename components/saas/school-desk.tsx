@@ -164,6 +164,11 @@ export function SchoolDesk({ view = 'home' }: { view?: SchoolView }) {
                         aria-hidden="true"
                       />
                     </Link>
+                    {job.status === 'succeeded' && (
+                      <Link className="text-xs text-primary" href={'/generation/' + job.stageId}>
+                        积分明细
+                      </Link>
+                    )}
                   </li>
                 );
               })}

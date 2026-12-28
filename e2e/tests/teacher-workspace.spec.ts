@@ -418,7 +418,10 @@ test('long requirements survive class selection, back, failed submit and retry',
   await expect(page.getByLabel('课程科目')).toHaveValue('工程材料及性能');
   await expect(start).toBeEnabled();
   await start.click();
-  await expect(page.getByText('《钢.pdf》解析失败：解析结果过大，请联系管理员')).toBeVisible();
+  await expect(
+    page.getByText('钢.pdf：解析失败，请检查文件能否打开、是否加密，重新上传或重试。'),
+  ).toBeVisible();
+  await expect(page.getByText('最多扣 540 积分')).toBeVisible();
   expect(titles).toEqual([]);
   expect(requests).toEqual([]);
   await start.click();
@@ -467,7 +470,7 @@ for (const missingStore of ['none', 'local', 'session']) {
       const name = (form.get('file') as File).name;
       files.push(name);
       return name === '原件.pdf'
-        ? route.fulfill({ status: 500, json: { error: '测试解析失败' } })
+        ? route.fulfill({ status: 422, json: { error: '测试解析失败' } })
         : route.fulfill({ json: { data: { text: '材料' } } });
     });
     await page.goto('/');

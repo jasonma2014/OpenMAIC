@@ -219,6 +219,9 @@ export function WorkspaceTasks({ compact = false }: { compact?: boolean }) {
             </Link>
           ) : (
             <>
+              <Link className="text-sm text-primary" href={'/generation/' + task.stageId}>
+                积分明细
+              </Link>
               <Link
                 className="text-sm text-primary"
                 href={'/classroom/' + task.stageId + '?mode=preview'}

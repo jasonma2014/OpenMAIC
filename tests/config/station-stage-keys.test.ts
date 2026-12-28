@@ -18,6 +18,7 @@ const interactionRoute: UserStageRoute = { model: 'minimax-m2.7' };
  * exception is deliberate, not a missed knob:
  * - knowledge-extract: school material extraction and quiz analysis use the
  *   server's MODEL_ROUTES, without a course-level user override;
+ * - material-vision: teacher attachment parsing uses the school's server-side vision route;
  * - conversation-title: reuses the agent-driver connection, not a course stage;
  * - generate-classroom / maic-agent: mainline / legacy entry points;
  * - maic-agent-driver: operator-only. It is resolved exclusively from the
@@ -27,6 +28,7 @@ const interactionRoute: UserStageRoute = { model: 'minimax-m2.7' };
  */
 const STAGES_WITHOUT_A_STATION = [
   'knowledge-extract',
+  'material-vision',
   'conversation-title',
   'generate-classroom',
   'maic-agent',

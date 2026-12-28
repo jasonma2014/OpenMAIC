@@ -1,9 +1,9 @@
 import { isSaasEnabled } from '@/lib/config/feature-flags';
 import { principalForToken } from '@/lib/saas/accounts';
-import { markupBps } from '@/lib/saas/billing';
+import { lessonQuote, milliYuanPerPoint } from '@/lib/saas/lesson-credits';
 import { openSaasDb } from '@/lib/saas/db';
 import { principalBody, readSessionToken, saasDisabled, saasErrorResponse } from '@/lib/saas/http';
-import { quoteLessonRetail } from '@/lib/saas/quote';
+
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 
 export const runtime = 'nodejs';
@@ -14,14 +14,13 @@ export async function GET() {
     const token = await readSessionToken();
     const principal = token ? await principalForToken(await openSaasDb(), token) : undefined;
     if (!principal) return apiError('UNAUTHENTICATED', 401, 'Sign in required');
-    const retailMilliYuan = quoteLessonRetail(
-      new Date(),
-      markupBps(process.env.OPENMAIC_SAAS_MARKUP_BPS),
-    );
+    const quote = lessonQuote({ requirement: '', enableImageGeneration: true });
+    const retailMilliYuan = quote.estimated * milliYuanPerPoint;
     return apiSuccess({
       ...principalBody(principal),
+      quote,
       retailMilliYuan,
-      sufficient: principal.balanceMilliYuan >= retailMilliYuan,
+      sufficient: principal.balanceMilliYuan >= quote.max * milliYuanPerPoint,
     });
   } catch (error) {
     return saasErrorResponse(error);

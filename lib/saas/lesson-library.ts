@@ -16,6 +16,7 @@ export interface SchoolLibraryLesson {
   classGroupId: string;
   className: string;
   isPublic: boolean;
+  hasBill?: boolean;
   canEdit: boolean;
   courseId: string | null;
   courseTitle: string | null;
@@ -59,7 +60,8 @@ export async function listSchoolLessons(
         WHERE p.id=CASE WHEN a.last_mode='edit' AND ${editable} THEN a.edit_scene ELSE a.preview_scene END) END AS position,
        a.opened_at AS "openedAt", a.edited_at AS "editedAt", a.edit_scene AS "editScene",
        a.preview_scene AS "previewScene", a.last_mode AS "lastMode",
-       original.title AS "sourceTitle"
+       original.title AS "sourceTitle",
+       EXISTS(SELECT 1 FROM saas_generation_jobs job WHERE job.org_id=l.org_id AND job.stage_id=l.stage_id AND job.credit_bill IS NOT NULL) AS "hasBill"
      FROM saas_lessons l ${lessonScope}
        JOIN stage_meta m ON m.stage_id = l.stage_id AND m.owner_id = l.org_id
        LEFT JOIN document_stages d ON d.id=l.stage_id AND d.owner_id=l.org_id

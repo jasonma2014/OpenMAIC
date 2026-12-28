@@ -28,7 +28,7 @@ export async function guardSaasAction(
     return apiError('INVALID_REQUEST', 403, 'Not allowed');
   }
   if (principal.balanceMilliYuan < minimumBalanceMilliYuan) {
-    return apiError('INVALID_REQUEST', 402, 'Insufficient credit');
+    return apiError('INVALID_REQUEST', 402, '学校可用积分不足，请联系学校管理员。');
   }
   if (action === 'generate') {
     try {

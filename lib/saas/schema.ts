@@ -432,6 +432,7 @@ CREATE TABLE IF NOT EXISTS saas_lesson_copies (
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS lease_token text;
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS lease_expires_at timestamptz;
+ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS credit_bill jsonb;
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS checkpoint jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS started_at timestamptz;
 ALTER TABLE saas_generation_jobs ADD COLUMN IF NOT EXISTS finished_at timestamptz;

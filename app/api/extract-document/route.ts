@@ -4,6 +4,7 @@ import {
   extractTeacherMaterial,
   MaterialParseError,
 } from '@/lib/document/extractors/teacher-material';
+import { withMaterialParsing } from '@/lib/saas/context';
 import { guardSaasAction, holdSaasOrg } from '@/lib/saas/guard';
 import { documentExtractConfigForRequest } from '@/lib/saas/platform-providers';
 import {
@@ -523,10 +524,9 @@ export async function POST(req: NextRequest) {
         (isSchoolImage(mimeType) || isSchoolWord(mimeType))
       ) {
         try {
-          const text = await extractTeacherMaterial(
-            Buffer.from(await documentFile.arrayBuffer()),
-            mimeType,
-            req.signal,
+          const bytes = Buffer.from(await documentFile.arrayBuffer());
+          const text = await withMaterialParsing(() =>
+            extractTeacherMaterial(bytes, mimeType, req.signal),
           );
           return apiSuccess({ data: { text } });
         } catch (error) {

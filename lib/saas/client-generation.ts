@@ -34,13 +34,18 @@ export async function startSchoolLessonGeneration(
   const lesson = await created.json();
   if (!created.ok || !lesson?.stageId) throw new Error(lesson?.error || '创建课程失败');
   const url = `/api/saas/lessons/${encodeURIComponent(lesson.stageId)}/generation`;
-  const options={requirement:session.requirements.requirement,enableImageGeneration:true,enableTTS:session.schoolNarrationEnabled===true};
+  const options = {
+    lessonBrief: session.requirements.lessonBrief,
+    requirement: session.requirements.requirement,
+    enableImageGeneration: true,
+    enableTTS: session.schoolNarrationEnabled === true,
+  };
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      ...options,maxPoints:lessonQuote(options).max,
-      lessonBrief: session.requirements.lessonBrief,
+      ...options,
+      maxPoints: lessonQuote(options).max,
       ...(text
         ? {
             pdfContent: {
@@ -50,7 +55,6 @@ export async function startSchoolLessonGeneration(
           }
         : {}),
       enableWebSearch: !!session.requirements.webSearch,
-
     }),
   });
   const body = (await response.json().catch(() => null)) as { error?: string } | null;

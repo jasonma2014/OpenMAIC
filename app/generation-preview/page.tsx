@@ -1373,6 +1373,8 @@ function GenerationPreviewContent() {
     const brief = session.requirements.lessonBrief;
     return (
       <LessonClassPicker
+        periods={brief?.periods}
+        requirement={session.requirements.requirement}
         title={lessonTitle(session.requirements.requirement)}
         initialGrade={brief?.grade ?? ''}
         selection={session.selection}

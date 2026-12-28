@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { formatPoints } from '@/lib/saas/lesson-credits';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlipayTopup } from './alipay-topup';
@@ -7,6 +9,7 @@ import { formatBalanceYuan } from '@/lib/saas/session-state';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
 
 interface Wallet {
+  reservedPoints?: number;
   balanceMilliYuan: number;
   trialTopupEnabled: boolean;
   alipayEnabled: boolean;
@@ -51,8 +54,12 @@ export function SchoolWallet({ orgId }: { orgId: string }) {
   return (
     <section className="space-y-3 rounded-lg border p-3" aria-label="学校钱包">
       <h2 className="font-medium">
-        学校钱包{wallet ? ` · ¥${formatBalanceYuan(wallet.balanceMilliYuan)}` : ''}
+        学校钱包
+        {wallet ? ` · 可用 ${formatPoints(wallet.balanceMilliYuan)} 积分（1 元 = 10 积分）` : ''}
       </h2>
+      {!!wallet?.reservedPoints && (
+        <p>进行中的备课已预留 {wallet.reservedPoints} 积分，结算后剩余积分会自动转回可用余额。</p>
+      )}
       {wallet?.alipayEnabled ? (
         <AlipayTopup
           key={orgId}
@@ -82,7 +89,7 @@ export function SchoolWallet({ orgId }: { orgId: string }) {
             >
               {[10_000, 50_000, 100_000].map((value) => (
                 <option key={value} value={value}>
-                  ¥{formatBalanceYuan(value)}
+                  ¥{formatBalanceYuan(value)} · {formatPoints(value)} 积分
                 </option>
               ))}
             </select>
@@ -135,15 +142,25 @@ export function SchoolWallet({ orgId }: { orgId: string }) {
                       ? '测试充值'
                       : entry.kind === 'signup_grant'
                         ? '试用赠送'
-                        : '生成/上课消费'}{' '}
+                        : entry.kind === 'lesson_generation'
+                          ? '备课结算'
+                          : '生成/上课消费'}{' '}
                 ·{' '}
                 {['alipay_sandbox_topup', 'alipay_topup', 'trial_topup', 'signup_grant'].includes(
                   entry.kind,
                 )
                   ? '+'
                   : '-'}
-                ¥{formatBalanceYuan(entry.amountMilliYuan)}
+                {formatPoints(entry.amountMilliYuan)} 积分
                 {entry.lessonTitle ? ` · 《${entry.lessonTitle}》` : ''}
+                {entry.kind === 'lesson_generation' && entry.stageId && entry.lessonTitle && (
+                  <Link
+                    className="ml-2 text-primary underline"
+                    href={'/generation/' + encodeURIComponent(entry.stageId)}
+                  >
+                    积分明细
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

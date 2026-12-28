@@ -5,6 +5,7 @@ import { schoolRepository } from '@/lib/saas/school-store';
 import { registerEmailAccount, createSchool, createClassGroup } from '@/lib/saas/school';
 import { prepareLesson } from '@/lib/saas/lessons';
 import {
+  InsufficientCredits,
   claimSchoolGenerationJob,
   nextQueuedSchoolGenerationJob,
   reclaimExpiredSchoolGenerationJobs,
@@ -294,4 +295,84 @@ it('never hands out or blocks on a queued job that already spent its retries', a
   } finally {
     delete process.env.SAAS_GENERATION_MAX_ATTEMPTS;
   }
+});
+
+it('reserves once per job, rolls back when short and releases failed attempts before a manual retry', async () => {
+  const balance = async () =>
+    Number(
+      (
+        await db.query<{ b: string }>(
+          'SELECT balance_milli_yuan AS b FROM saas_wallets WHERE org_id=$1',
+          [actor.orgId],
+        )
+      ).rows[0].b,
+    );
+  const starting = await balance();
+  const token = await startAccountSession(db, actor.userId, actor.orgId);
+  const desk = await loadDesk(db, token);
+  const lesson = await prepareLesson(db, {
+    ...actor,
+    classGroupId: desk!.classes[0].id,
+    title: '授权与封顶',
+  });
+  const id = lesson.stageId;
+  await db.query('UPDATE saas_wallets SET balance_milli_yuan=3199 WHERE org_id=$1', [actor.orgId]);
+  await expect(startSchoolGeneration(db, actor, id, ready)).rejects.toThrow(InsufficientCredits);
+  expect(await balance()).toBe(3199);
+  expect(await readSchoolGeneration(db, actor, id)).toBeNull();
+  await db.query('UPDATE saas_wallets SET balance_milli_yuan=3200 WHERE org_id=$1', [actor.orgId]);
+  await Promise.all([1, 2].map(() => startSchoolGeneration(db, actor, id, ready)));
+  expect(await balance()).toBe(0);
+  const broken = async () => {
+    throw Object.assign(new Error('database full'), { code: '53100' });
+  };
+  await runSchoolGeneration(db, id, broken);
+  expect(await balance()).toBe(3200);
+  expect((await readSchoolGeneration(db, actor, id))?.credits).toMatchObject({
+    state: 'released',
+    actual: 0,
+  });
+  await db.query('UPDATE saas_wallets SET balance_milli_yuan=0 WHERE org_id=$1', [actor.orgId]);
+  await expect(claimSchoolGenerationJob(db, id, 1)).rejects.toThrow(InsufficientCredits);
+  expect((await readSchoolGeneration(db, actor, id))?.status).toBe('failed');
+  await db.query('UPDATE saas_wallets SET balance_milli_yuan=3200 WHERE org_id=$1', [actor.orgId]);
+  const lease = await claimSchoolGenerationJob(db, id, 1);
+  expect(await claimSchoolGenerationJob(db, id, 1)).toBeNull();
+  expect(await balance()).toBe(0);
+  await runSchoolGeneration(
+    db,
+    id,
+    async (_, __, control) => {
+      await control.saveCheckpoint({
+        generated: {
+          stage: { id, name: '课件', createdAt: 1, updatedAt: 2 },
+          scenes: Array.from({ length: 20 }, (_, i) => ({
+            id: id + i,
+            type: 'quiz',
+            stageId: id,
+            title: '练习',
+            order: i,
+            content: { type: 'quiz', questions: [] },
+          })),
+        },
+      });
+    },
+    lease!,
+  );
+  expect((await readSchoolGeneration(db, actor, id))?.credits).toMatchObject({
+    state: 'settled',
+    subtotal: 40,
+    actual: 32,
+  });
+  expect(await balance()).toBe(0);
+  expect(await runSchoolGeneration(db, id, broken)).toBe(false);
+  const ledger = await db.query<{ amount: string }>(
+    'SELECT retail_milli_yuan AS amount FROM saas_ledger WHERE stage_id=$1',
+    [id],
+  );
+  expect(ledger.rows.map((r) => Number(r.amount))).toEqual([3200]);
+  await db.query('UPDATE saas_wallets SET balance_milli_yuan=$2 WHERE org_id=$1', [
+    actor.orgId,
+    starting,
+  ]);
 });

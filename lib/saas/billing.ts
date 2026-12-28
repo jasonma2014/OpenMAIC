@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SaasDb } from '@/lib/saas/accounts';
-import { currentSaasOrgId, currentSaasStageId } from '@/lib/saas/context';
+import { isMaterialParsing, currentSaasOrgId, currentSaasStageId } from '@/lib/saas/context';
 import {
   quoteDeepSeek,
   quoteMinimaxImage,
@@ -75,19 +75,34 @@ export async function debitOrgWallet(
   });
 }
 
-/**
- * Charge the organization bound to this request. A logging failure must not
- * fail generation, and neither should a billing hiccup: the caller already
- * refused an empty wallet before the job started.
- */
+/** Usage from a metered lesson or its attachment parsing is an internal cost only. */
 export async function billRecordedUsage(record: UsageRecord, at: Date): Promise<void> {
   const orgId = currentSaasOrgId();
   if (!orgId) return;
   const stageId = currentSaasStageId();
   const { openSaasDb } = await import('@/lib/saas/db');
   const cost = quoteUsageCost(record, at);
+
+  const db = await openSaasDb();
+  // A lesson with a frozen quote pays once on delivery. Keep provider costs internal.
+  let internal = isMaterialParsing();
+  if (stageId) {
+    const priced = await db.query(
+      'SELECT 1 FROM saas_generation_jobs WHERE stage_id=$1 AND org_id=$2 AND credit_bill IS NOT NULL',
+      [stageId, orgId],
+    );
+    internal ||= priced.rows.length > 0;
+  }
+  if (internal) {
+    await db.query(
+      `INSERT INTO saas_ledger (id,org_id,kind,cost_milli_yuan,retail_milli_yuan,stage_id)
+        VALUES ($1,$2,$3,$4,0,$5) ON CONFLICT (id) DO NOTHING`,
+      ['usage:' + record.id, orgId, record.kind, cost, stageId ?? null],
+    );
+    return;
+  }
   const retail = retailFromCost(cost, markupBps(process.env.OPENMAIC_SAAS_MARKUP_BPS));
-  await debitOrgWallet(await openSaasDb(), orgId, {
+  await debitOrgWallet(db, orgId, {
     kind: record.kind,
     cost,
     retail,

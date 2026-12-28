@@ -426,7 +426,7 @@ function TeacherHomeForm() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [narrationOn, setNarrationOn] = useState(false);
   const [quoteOk, setQuoteOk] = useState(false);
-  const [quoteKey, setQuoteKey] = useState(0);
+
   const [quoteState, setQuoteState] = useState<LessonQuoteState>({
     ready: false,
     failed: false,
@@ -1240,24 +1240,16 @@ function TeacherHomeForm() {
 
           <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">
-                {t('teacherWorkspace.expectedFee')} · {t('teacherWorkspace.availableBalance')}
-              </div>
+              <div className="text-xs font-medium text-muted-foreground">备课积分</div>
               <LessonQuote
-                key={quoteKey}
+                key={session.status === 'signed-in' ? session.account.orgId : 'guest'}
+                periods={form.periods}
+                narration={narrationOn}
+                requirement={form.requirement}
                 onSufficient={acceptQuote}
                 onState={handleQuoteState}
-                className="px-0 pb-0"
+                className="px-3"
               />
-              {quoteState.ready && quoteState.failed ? (
-                <button
-                  type="button"
-                  onClick={() => setQuoteKey((value) => value + 1)}
-                  className="text-xs text-primary underline"
-                >
-                  {t('teacherWorkspace.recheckQuote')}
-                </button>
-              ) : null}
               {quoteState.ready && !quoteState.failed && !quoteState.sufficient ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
                   <span>

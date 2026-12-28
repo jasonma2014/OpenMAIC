@@ -7,7 +7,7 @@ import { getOwnerScopedDocumentStore } from '@/lib/server/agent-runtime/owner-sc
 import { markStageGenerationComplete } from '@/lib/persistence/stage-meta';
 import { importGeneratedMedia } from './generated-document';
 import { isGenerationStubEnabled, stubClassroom } from './generation-stub';
-import { runSchoolGeneration } from './generation-jobs';
+import { runSchoolGeneration, type ClaimedSchoolGenerationJob } from './generation-jobs';
 import { runWithSaasJob } from './context';
 import { openSaasDb } from './db';
 
@@ -23,7 +23,7 @@ export async function generateSchoolLesson(
   stageId: string,
   orgId: string,
   baseUrl: string,
-  retryFailedAttempt?: number,
+  retryFailedAttempt?: number | ClaimedSchoolGenerationJob,
 ) {
   const db = await openSaasDb();
   return runWithSaasJob(orgId, stageId, () => {

@@ -1,4 +1,5 @@
 'use client';
+import { LessonQuote } from './lesson-quote';
 
 import { useEffect, useRef, useState } from 'react';
 import { useSettingsStore } from '@/lib/store/settings';
@@ -20,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import type { DeskAccount } from '@/lib/saas/desk';
 
 export function LessonClassPicker({
+  requirement,
+  periods,
   title: suggestedTitle,
   initialGrade,
   selection,
@@ -29,6 +32,8 @@ export function LessonClassPicker({
   onMaterialsChange,
   onSubmit,
 }: {
+  requirement: string;
+  periods?: string;
   title: string;
   initialGrade: string;
   selection?: LessonSelection;
@@ -46,6 +51,7 @@ export function LessonClassPicker({
   const title = selection?.title ?? suggestedTitle;
   const grade = initialGrade;
   const subject = selection?.subject ?? '';
+  const [sufficient, setSufficient] = useState(false);
   const enableTTS = initialNarration;
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -207,7 +213,7 @@ export function LessonClassPicker({
         <span>
           生成旁白音频
           <span id="school-narration-description" className="block text-muted-foreground">
-            关闭时生成普通幻灯片并保留讲解稿。勾选后生成云端配音，可能产生额外费用。
+            关闭时生成普通幻灯片并保留讲解稿。勾选后生成云端配音，预计积分会随选择更新。
           </span>
         </span>
       </label>
@@ -273,7 +279,7 @@ export function LessonClassPicker({
           })}
           {materials.some((source) => isSchoolImage(source.mimeType ?? '')) && (
             <p className="text-xs text-muted-foreground">
-              解析图片时，学校视觉模型会识别文字、图表和示意图，按实际调用计费。
+              解析图片时，学校视觉模型会识别文字、图表和示意图，教材解析不另扣积分。
             </p>
           )}
           {requiresParsing && (
@@ -294,9 +300,20 @@ export function LessonClassPicker({
           {error}
         </p>
       ) : null}
+      <LessonQuote
+        requirement={requirement}
+        periods={periods}
+        narration={enableTTS}
+        onSufficient={setSufficient}
+      />
       <Button
         disabled={
-          !selectedClass || !title.trim() || !grade.trim() || grade.trim().length > 40 || pending
+          !sufficient ||
+          !selectedClass ||
+          !title.trim() ||
+          !grade.trim() ||
+          grade.trim().length > 40 ||
+          pending
         }
         onClick={() => void prepare(false)}
       >

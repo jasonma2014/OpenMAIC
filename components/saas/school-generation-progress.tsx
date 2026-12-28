@@ -2,11 +2,87 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { formatBalanceYuan } from '@/lib/saas/session-state';
+import {
+  formatPoints,
+  milliYuanPerPoint,
+  quoteItems,
+  type CreditBill,
+} from '@/lib/saas/lesson-credits';
 import { Button } from '@/components/ui/button';
 import type { GenerationSessionState } from '@/app/generation-preview/types';
 import type { SchoolGenerationJob } from '@/lib/saas/generation-jobs';
 import { refreshSaasSession } from '@/lib/saas/use-saas-session';
+
+function CreditReceipt({ bill }: { bill: CreditBill }) {
+  const done = bill.state === 'settled';
+  const planned = quoteItems(bill.planned, bill.rates);
+  return (
+    <section
+      aria-label="积分明细"
+      className="rounded-xl border bg-background p-4 text-sm tabular-nums"
+    >
+      <h2 className="text-base font-semibold">
+        {bill.state === 'held'
+          ? '已预留 ' + bill.max + ' 积分'
+          : '实际扣除 ' + bill.actual + ' 积分'}
+      </h2>
+      <p className="mt-1 text-muted-foreground">
+        预计 {bill.estimated} 积分 · 最多扣 {bill.max} 积分
+      </p>
+      {bill.state === 'held' && <p>生成结束后按交付结算，自动释放剩余积分。</p>}
+      {bill.state === 'released' && <p>本次生成失败，已释放全部 {bill.max} 积分。</p>}
+      {done && (
+        <>
+          <table className="my-3 w-full text-left leading-7">
+            <caption className="sr-only">积分明细</caption>
+            <thead className="text-muted-foreground">
+              <tr>
+                <th>项目</th>
+                <th>实际交付 × 单价</th>
+                <th className="text-right">积分</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quoteItems(bill.delivered, bill.rates).map((item, index) => {
+                const enabled = planned[index].quantity > 0;
+                if (!enabled && !item.quantity && item.name === '视频') return null;
+                return (
+                  <tr key={item.name}>
+                    <td>{item.name}</td>
+                    <td>
+                      {enabled || item.quantity
+                        ? `${item.quantity} ${item.unit} × ${item.rate}`
+                        : '未开启'}
+                    </td>
+                    <td className="text-right">{item.points}</td>
+                  </tr>
+                );
+              })}
+              {bill.rounding > 0 && (
+                <tr>
+                  <td colSpan={2}>整课向上取整</td>
+                  <td className="text-right">+{bill.rounding}</td>
+                </tr>
+              )}
+              {bill.subtotal > bill.max && (
+                <tr>
+                  <td colSpan={2}>超出上限减免</td>
+                  <td className="text-right">−{bill.subtotal - bill.max}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <p className="border-t pt-2">
+            预留 {bill.max} 积分，已释放 {bill.max - bill.actual} 积分。
+          </p>
+          <p className="text-xs text-muted-foreground">
+            只计成功交付的内容。旁白按计费字符统计，汉字算 2 个字符。整课合计向上取整。
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
 
 const steps: Record<string, string> = {
   queued: '正在排队准备',
@@ -44,6 +120,7 @@ export function SchoolGenerationProgress({
   const [retrying, setRetrying] = useState(false);
   const [retryBaseAttempts, setRetryBaseAttempts] = useState(0);
   const [estimate, setEstimate] = useState<{
+    max: number;
     price: number;
     balance: number;
     sufficient: boolean;
@@ -55,6 +132,7 @@ export function SchoolGenerationProgress({
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const url = `/api/saas/lessons/${encodeURIComponent(stageId)}/generation`;
+    let refreshed = false;
     async function check() {
       try {
         const response = await fetch(url, { cache: 'no-store' });
@@ -71,6 +149,10 @@ export function SchoolGenerationProgress({
         setJob(next);
         if (next.status !== 'failed') setEstimate(null);
         setError('');
+        if (next.status === 'failed' || (!refreshed && next.status !== 'succeeded')) {
+          refreshed = true;
+          void refreshSaasSession();
+        }
         if (next.status === 'succeeded') {
           await refreshSaasSession();
           return;
@@ -102,7 +184,7 @@ export function SchoolGenerationProgress({
       const response = await fetch(`/api/saas/lessons/${encodeURIComponent(stageId)}/generation`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ retry: true }),
+        body: JSON.stringify({ retry: true, maxPoints: estimate?.max }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.error || '重试请求未提交');
@@ -115,11 +197,21 @@ export function SchoolGenerationProgress({
 
   return (
     <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center gap-4 p-6">
+      {job?.title && <p className="break-words text-sm text-muted-foreground">{job.title}</p>}
       <h1 className="text-2xl font-semibold">
         {job?.status === 'failed'
           ? '生成未完成'
           : (steps[job?.step ?? ''] ?? (preparing || '生成未完成'))}
       </h1>
+      {job?.credits ? (
+        <CreditReceipt bill={job.credits} />
+      ) : (
+        job?.status === 'succeeded' && (
+          <p className="text-sm text-muted-foreground">
+            这节课生成于积分计费启用前，暂无积分明细。
+          </p>
+        )
+      )}
       {job ? (
         <>
           <progress className="w-full" aria-label="课程生成进度" value={job.progress} max={100} />
@@ -185,15 +277,15 @@ export function SchoolGenerationProgress({
         </p>
       ) : null}
       {job?.status === 'failed' && estimate ? (
-        <section className="space-y-3 rounded-xl border p-4" aria-label="确认重试费用">
+        <section className="space-y-3 rounded-xl border p-4" aria-label="确认重试积分">
           <p>
             {job.failureKind === 'model_quota' ? (
               <span className="block">请先确认模型额度已恢复。直接重试仍可能失败。</span>
             ) : null}
-            按整课估算约 ¥{formatBalanceYuan(estimate.price)}，余额 ¥
-            {formatBalanceYuan(estimate.balance)}。从已保存的步骤继续，新增费用按实际调用结算。
+            按整课估算，预计消耗 {estimate.price} 积分，最多扣 {estimate.max} 积分。学校可用{' '}
+            {formatPoints(estimate.balance)} 积分。重试将重新预留，完成后按整课交付一次结算。
           </p>
-          {!estimate.sufficient ? <p role="alert">余额不足，请联系学校管理员。</p> : null}
+          {!estimate.sufficient ? <p role="alert">积分不足，请联系学校管理员。</p> : null}
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setEstimate(null)}>
               取消
@@ -218,10 +310,14 @@ export function SchoolGenerationProgress({
                 typeof quote.sufficient !== 'boolean'
               )
                 throw new Error();
+              const retryQuote = job.credits ?? job.retryQuote;
+              const price = retryQuote?.estimated ?? quote.retailMilliYuan / milliYuanPerPoint;
+              const max = retryQuote?.max ?? price * 2;
               setEstimate({
-                price: quote.retailMilliYuan,
+                price,
+                max,
                 balance: quote.balanceMilliYuan,
-                sufficient: quote.sufficient,
+                sufficient: quote.balanceMilliYuan >= max * milliYuanPerPoint,
               });
             } catch {
               setRetryError('未能获取重试估价，请稍后再试。');

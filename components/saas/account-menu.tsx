@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { formatBalanceYuan } from '@/lib/saas/session-state';
+import { formatPoints } from '@/lib/saas/lesson-credits';
 import { signOutSaas, useSaasSession } from '@/lib/saas/use-saas-session';
 
 export function SaasAccountMenu() {
@@ -81,7 +81,7 @@ export function SaasAccountMenu() {
           : t(`saas.kind.${account.kind ?? 'teacher'}`)}
       </span>
       <span className="tabular-nums text-muted-foreground">
-        ¥{formatBalanceYuan(account.balanceMilliYuan)}
+        {formatPoints(account.balanceMilliYuan)} 积分
       </span>
       <button
         type="button"

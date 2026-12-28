@@ -258,6 +258,9 @@ export function SchoolLibrary({ classes }: { classes: Array<{ id: string; name: 
           ) : null}
           <div className="flex flex-wrap items-center gap-4 text-sm text-primary">
             <Link href={lessonLink(lesson, 'preview')}>预览</Link>
+            {lesson.canEdit && lesson.hasBill && (
+              <Link href={'/generation/' + encodeURIComponent(lesson.stageId)}>积分明细</Link>
+            )}
             {lesson.courseId ? (
               <Link href={'/school/knowledge?course=' + encodeURIComponent(lesson.courseId)}>
                 知识点图谱

@@ -1,3 +1,10 @@
+import {
+  lessonQuote,
+  measureDelivery,
+  settleCredits,
+  milliYuanPerPoint,
+  type CreditBill,
+} from './lesson-credits';
 import { lessonScope, visibleLesson } from './lesson-scope';
 import { isProviderQuotaExhausted } from '@openmaic/generation';
 import { randomUUID } from 'node:crypto';
@@ -29,6 +36,9 @@ export interface SchoolGenerationProgress {
   failureKind?: 'model_quota';
 }
 export interface SchoolGenerationJob extends SchoolGenerationProgress {
+  retryQuote?: ReturnType<typeof lessonQuote>;
+  title?: string;
+  credits?: CreditBill;
   stageId: string;
   status: 'queued' | 'running' | 'succeeded' | 'failed';
   attempts: number;
@@ -109,16 +119,81 @@ export function generationMaxAttempts(): number {
 }
 
 function terminalFailureMessage(attempts: number): string {
-  return `生成未完成（已尝试 ${attempts} 次）。已发生的模型调用费用已按实际用量入账，可在学校钱包流水中追溯。`;
+  return `生成未完成（已尝试 ${attempts} 次）。请检查备课内容后重试。`;
 }
 
 async function authorize(db: SaasDb, actor: Actor, stageId: string) {
-  const lesson = await db.query<{ class_group_id: string }>(
-    `SELECT l.class_group_id FROM saas_lessons l ${lessonScope}
+  const lesson = await db.query<{ title: string }>(
+    `SELECT l.title FROM saas_lessons l ${lessonScope}
       WHERE ${visibleLesson} AND l.stage_id=$3 AND (mem.role='org_admin' OR g.admin_user_id=$2)`,
     [actor.orgId, actor.userId, stageId],
   );
   if (!lesson.rows[0]) throw new SchoolError('forbidden');
+  return lesson.rows[0].title;
+}
+
+export class InsufficientCredits extends Error {}
+
+async function reserve(tx: SaasDb, orgId: string, max: number) {
+  const result = await tx.query(
+    `UPDATE saas_wallets
+        SET balance_milli_yuan = balance_milli_yuan - $2
+      WHERE org_id = $1 AND balance_milli_yuan >= $2
+      RETURNING org_id`,
+    [orgId, max * milliYuanPerPoint],
+  );
+  if (!result.rows.length)
+    throw new InsufficientCredits('学校可用积分不足，本次需要预留 ' + max + ' 积分。');
+}
+
+// The caller locks the job and changes its status in this same transaction.
+async function finishBill(tx: SaasDb, stageId: string, success: boolean) {
+  const { rows } = await tx.query<{
+    org_id: string;
+    credit_bill: CreditBill;
+    scenes: NonNullable<SchoolGenerationCheckpoint['generated']>['scenes'] | null;
+    assets: SchoolGenerationCheckpoint['assets'] | null;
+  }>(
+    `SELECT org_id, credit_bill,
+            CASE WHEN $2 THEN checkpoint->'generated'->'scenes' END AS scenes,
+            CASE WHEN $2 THEN checkpoint->'assets' END AS assets
+       FROM saas_generation_jobs WHERE stage_id=$1 AND credit_bill->>'state'='held'
+       FOR UPDATE`,
+    [stageId, success],
+  );
+  const row = rows[0];
+  if (!row) return;
+  const { scenes, assets, org_id: orgId, credit_bill: held } = row;
+  const planned = held.planned;
+  const bill = settleCredits(
+    held,
+    success
+      ? measureDelivery(
+          {
+            enableTTS: planned.chars > 0,
+            enableImageGeneration: planned.images > 0,
+            enableVideoGeneration: planned.videos > 0,
+          },
+          scenes ?? [],
+          assets ?? {},
+        )
+      : undefined,
+  );
+  await tx.query('UPDATE saas_generation_jobs SET credit_bill=$2::jsonb WHERE stage_id=$1', [
+    stageId,
+    JSON.stringify(bill),
+  ]);
+  await tx.query(
+    'UPDATE saas_wallets SET balance_milli_yuan=balance_milli_yuan+$2 WHERE org_id=$1',
+    [orgId, (bill.max - bill.actual) * milliYuanPerPoint],
+  );
+  if (bill.actual) {
+    await tx.query(
+      `INSERT INTO saas_ledger (id,org_id,kind,cost_milli_yuan,retail_milli_yuan,stage_id)
+       VALUES ($1,$2,'lesson_generation',0,$3,$4)`,
+      ['lesson:' + stageId, orgId, bill.actual * milliYuanPerPoint, stageId],
+    );
+  }
 }
 
 export async function startSchoolGeneration(
@@ -128,32 +203,41 @@ export async function startSchoolGeneration(
   input: GenerateClassroomInput,
 ) {
   await authorize(db, actor, stageId);
-  let prepared = input;
+  let brief: ReturnType<typeof assertLessonBrief>;
   try {
-    const brief = assertLessonBrief(input.lessonBrief);
-    prepared = {
-      ...input,
-      lessonBrief: brief,
-      requirement: composeLessonRequirement(brief, input.requirement),
-    };
-    await rememberLessonBrief(db, stageId, brief);
+    brief = assertLessonBrief(input.lessonBrief);
   } catch (error) {
     if (error instanceof LessonCraftError) throw new SaasInputError('请填写年级和教学目标');
     throw error;
   }
+  const prepared = {
+    ...input,
+    lessonBrief: brief,
+    requirement: composeLessonRequirement(brief, input.requirement),
+  };
   if (!prepared.requirement.trim()) throw new SaasInputError('请填写备课要求');
-  const inserted = await db.query<{ stage_id: string }>(
-    `INSERT INTO saas_generation_jobs (stage_id, org_id, input, status, progress)
-     VALUES ($1, $2, $3::jsonb, 'queued', $4::jsonb) ON CONFLICT (stage_id) DO NOTHING RETURNING stage_id`,
-    [
-      stageId,
-      actor.orgId,
-      JSON.stringify(prepared),
-      JSON.stringify({ step: 'queued', progress: 0, scenesGenerated: 0 }),
-    ],
-  );
+  const credits: CreditBill = { ...lessonQuote(input), state: 'held' };
+  const created = await db.transaction(async (tx) => {
+    const inserted = await tx.query<{ stage_id: string }>(
+      `INSERT INTO saas_generation_jobs (stage_id, org_id, input, status, progress, credit_bill)
+       VALUES ($1, $2, $3::jsonb, 'queued', $4::jsonb, $5::jsonb)
+       ON CONFLICT (stage_id) DO NOTHING RETURNING stage_id`,
+      [
+        stageId,
+        actor.orgId,
+        JSON.stringify(prepared),
+        JSON.stringify({ step: 'queued', progress: 0, scenesGenerated: 0 }),
+        JSON.stringify(credits),
+      ],
+    );
+    if (inserted.rows.length) {
+      await reserve(tx, actor.orgId, credits.max);
+      await rememberLessonBrief(tx, stageId, brief);
+    }
+    return inserted.rows.length === 1;
+  });
   return {
-    created: inserted.rows.length === 1,
+    created,
     job: await readSchoolGeneration(db, actor, stageId),
   };
 }
@@ -163,16 +247,19 @@ export async function readSchoolGeneration(
   actor: Actor,
   stageId: string,
 ): Promise<SchoolGenerationJob | null> {
-  await authorize(db, actor, stageId);
+  const title = await authorize(db, actor, stageId);
   const found = await db.query<{
     status: SchoolGenerationJob['status'];
+    retry_options: GenerateClassroomInput | null;
+    credit_bill: CreditBill | null;
     progress: SchoolGenerationProgress;
     saved_outline: boolean;
     saved_pages: number;
     error: string | null;
     attempts: number;
   }>(
-    `SELECT status, progress, error, attempts,
+    `SELECT status, progress, error, attempts, credit_bill,
+            CASE WHEN status='failed' AND credit_bill IS NULL THEN input - 'pdfContent' END AS retry_options,
             checkpoint->'draft'->'plan' IS NOT NULL AS saved_outline,
             coalesce(jsonb_array_length(checkpoint->'draft'->'scenes'),jsonb_array_length(checkpoint->'generated'->'scenes'),0) AS saved_pages
        FROM saas_generation_jobs WHERE stage_id = $1 AND org_id = $2`,
@@ -184,6 +271,9 @@ export async function readSchoolGeneration(
         stageId,
         status: row.status,
         ...row.progress,
+        title,
+        ...(row.credit_bill ? { credits: row.credit_bill } : {}),
+        ...(row.retry_options ? { retryQuote: lessonQuote(row.retry_options) } : {}),
         ...(row.saved_outline ? { savedOutline: true } : {}),
         ...(row.saved_pages ? { savedPages: row.saved_pages } : {}),
         attempts: row.attempts,
@@ -207,13 +297,15 @@ export async function claimSchoolGenerationJob(
   const leaseToken = randomUUID();
   const leaseMs = generationLeaseMs();
   const maxAttempts = generationMaxAttempts();
-  const claimed = await db.query<{
-    org_id: string;
-    input: GenerateClassroomInput;
-    attempts: number;
-    checkpoint: SchoolGenerationCheckpoint | null;
-  }>(
-    `UPDATE saas_generation_jobs
+  return db.transaction(async (tx) => {
+    const claimed = await tx.query<{
+      credit_bill: CreditBill | null;
+      org_id: string;
+      input: GenerateClassroomInput;
+      attempts: number;
+      checkpoint: SchoolGenerationCheckpoint | null;
+    }>(
+      `UPDATE saas_generation_jobs
         SET status = 'running',
             attempts = attempts + 1,
             progress = progress - 'failureKind' - 'ttsStopped',
@@ -226,20 +318,38 @@ export async function claimSchoolGenerationJob(
       WHERE stage_id = $1
         AND (($5::int IS NULL AND attempts < $4 AND (status = 'queued' OR (${ABANDONED_RUNNING})))
           OR (status = 'failed' AND attempts = $5::int AND lease_token IS NULL))
-      RETURNING org_id, input, attempts, checkpoint`,
-    [stageId, leaseToken, leaseMs, maxAttempts, retryFailedAttempt ?? null],
-  );
-  const row = claimed.rows[0];
-  if (!row) return null;
-  return {
-    stageId,
-    orgId: row.org_id,
-    input: row.input,
-    attempt: row.attempts,
-    maxAttempts: Math.max(maxAttempts, row.attempts),
-    leaseToken,
-    checkpoint: row.checkpoint ?? {},
-  };
+      RETURNING org_id, input, attempts, checkpoint,credit_bill`,
+      [stageId, leaseToken, leaseMs, maxAttempts, retryFailedAttempt ?? null],
+    );
+    const row = claimed.rows[0];
+    if (!row) return null;
+    if (retryFailedAttempt !== undefined) {
+      // A user-requested retry is a new reservation. Legacy jobs have no frozen quote.
+      const snapshot = row.credit_bill ?? lessonQuote(row.input);
+      await reserve(tx, row.org_id, snapshot.max);
+      const held: CreditBill = {
+        rates: snapshot.rates,
+        version: snapshot.version,
+        estimated: snapshot.estimated,
+        max: snapshot.max,
+        planned: snapshot.planned,
+        state: 'held',
+      };
+      await tx.query('UPDATE saas_generation_jobs SET credit_bill=$2::jsonb WHERE stage_id=$1', [
+        stageId,
+        JSON.stringify(held),
+      ]);
+    }
+    return {
+      stageId,
+      orgId: row.org_id,
+      input: row.input,
+      attempt: row.attempts,
+      maxAttempts: Math.max(maxAttempts, row.attempts),
+      leaseToken,
+      checkpoint: row.checkpoint ?? {},
+    };
+  });
 }
 
 /** Oldest queued job, for an executor that drains the queue itself. */
@@ -309,21 +419,28 @@ export async function completeSchoolGenerationJob(
   stageId: string,
   leaseToken: string,
 ): Promise<boolean> {
-  const done = await db.query<{ stage_id: string }>(
-    `UPDATE saas_generation_jobs
+  return db.transaction(async (tx) => {
+    const done = await tx.query<{ stage_id: string }>(
+      `UPDATE saas_generation_jobs
         SET status = 'succeeded',
             progress = progress || '{"step":"completed","progress":100}'::jsonb,
             error = NULL,
-            checkpoint = '{}'::jsonb,
+
             lease_token = NULL,
             lease_expires_at = NULL,
             finished_at = now(),
             updated_at = now()
       WHERE stage_id = $1 AND lease_token = $2 AND status = 'running'
       RETURNING stage_id`,
-    [stageId, leaseToken],
-  );
-  return done.rows.length === 1;
+      [stageId, leaseToken],
+    );
+    if (!done.rows.length) return false;
+    await finishBill(tx, stageId, true);
+    await tx.query("UPDATE saas_generation_jobs SET checkpoint='{}'::jsonb WHERE stage_id=$1", [
+      stageId,
+    ]);
+    return true;
+  });
 }
 
 /**
@@ -337,28 +454,29 @@ export async function failSchoolGenerationJob(
   leaseToken: string,
   input: { errors: unknown; retryable?: boolean },
 ): Promise<'retried' | 'failed' | 'lost'> {
-  const found = await db.query<{ attempts: number }>(
-    "SELECT attempts FROM saas_generation_jobs WHERE stage_id = $1 AND lease_token = $2 AND status = 'running'",
-    [stageId, leaseToken],
-  );
-  const row = found.rows[0];
-  if (!row) return 'lost';
-  const attempts = row.attempts;
-  const storageFull =
-    input.errors instanceof Error && 'code' in input.errors && input.errors.code === '53100';
-  const providerQuota = isProviderQuotaExhausted(input.errors);
-  const canRetry =
-    !storageFull &&
-    !providerQuota &&
-    (input.retryable ?? true) &&
-    attempts < generationMaxAttempts();
-  const message = storageFull
-    ? '数据库存储空间不足，备课任务未完成。请恢复数据库容量后再重试。'
-    : providerQuota
-      ? '模型可用额度已用完，已停止自动重试。请联系管理员确认免费额度或更换可用模型，再手动重试。'
-      : terminalFailureMessage(attempts);
-  await db.query(
-    `UPDATE saas_generation_jobs
+  return db.transaction(async (tx) => {
+    const found = await tx.query<{ attempts: number }>(
+      "SELECT attempts FROM saas_generation_jobs WHERE stage_id = $1 AND lease_token = $2 AND status = 'running' FOR UPDATE",
+      [stageId, leaseToken],
+    );
+    const row = found.rows[0];
+    if (!row) return 'lost';
+    const attempts = row.attempts;
+    const storageFull =
+      input.errors instanceof Error && 'code' in input.errors && input.errors.code === '53100';
+    const providerQuota = isProviderQuotaExhausted(input.errors);
+    const canRetry =
+      !storageFull &&
+      !providerQuota &&
+      (input.retryable ?? true) &&
+      attempts < generationMaxAttempts();
+    const message = storageFull
+      ? '数据库存储空间不足，备课任务未完成。请恢复数据库容量后再重试。'
+      : providerQuota
+        ? '模型可用额度已用完，已停止自动重试。请联系管理员确认免费额度或更换可用模型，再手动重试。'
+        : terminalFailureMessage(attempts);
+    await tx.query(
+      `UPDATE saas_generation_jobs
         SET status = $3,
             error = $4,
             progress = progress || jsonb_build_object('failedStep',progress->>'step') || $5::jsonb,
@@ -367,25 +485,27 @@ export async function failSchoolGenerationJob(
             finished_at = CASE WHEN $3 = 'failed' THEN now() ELSE NULL END,
             updated_at = now()
       WHERE stage_id = $1 AND lease_token = $2`,
-    [
-      stageId,
-      leaseToken,
-      canRetry ? 'queued' : 'failed',
-      canRetry ? null : message,
-      JSON.stringify(
-        canRetry
-          ? { step: 'retrying' }
-          : { step: 'failed', ...(providerQuota && { failureKind: 'model_quota' }) },
-      ),
-    ],
-  );
-  if (!canRetry)
-    console.error('School generation failed', {
-      stageId,
-      attempts,
-      errors: providerQuota ? 'MODEL_QUOTA' : input.errors,
-    });
-  return canRetry ? 'retried' : 'failed';
+      [
+        stageId,
+        leaseToken,
+        canRetry ? 'queued' : 'failed',
+        canRetry ? null : message,
+        JSON.stringify(
+          canRetry
+            ? { step: 'retrying' }
+            : { step: 'failed', ...(providerQuota && { failureKind: 'model_quota' }) },
+        ),
+      ],
+    );
+    if (!canRetry)
+      console.error('School generation failed', {
+        stageId,
+        attempts,
+        errors: providerQuota ? 'MODEL_QUOTA' : input.errors,
+      });
+    if (!canRetry) await finishBill(tx, stageId, false);
+    return canRetry ? 'retried' : 'failed';
+  });
 }
 
 /**
@@ -395,8 +515,9 @@ export async function failSchoolGenerationJob(
  */
 export async function reclaimExpiredSchoolGenerationJobs(db: SaasDb): Promise<number> {
   const maxAttempts = generationMaxAttempts();
-  const requeued = await db.query(
-    `UPDATE saas_generation_jobs
+  return db.transaction(async (tx) => {
+    const requeued = await tx.query(
+      `UPDATE saas_generation_jobs
         SET status = 'queued',
             error = NULL,
             progress = progress || '{"step":"retrying"}'::jsonb,
@@ -406,10 +527,10 @@ export async function reclaimExpiredSchoolGenerationJobs(db: SaasDb): Promise<nu
       WHERE ${ABANDONED_RUNNING}
         AND attempts < $1
       RETURNING stage_id`,
-    [maxAttempts],
-  );
-  const failed = await db.query(
-    `UPDATE saas_generation_jobs
+      [maxAttempts],
+    );
+    const failed = await tx.query<{ stage_id: string }>(
+      `UPDATE saas_generation_jobs
         SET status = 'failed',
             error = $2,
             progress = progress || '{"step":"failed"}'::jsonb,
@@ -420,12 +541,12 @@ export async function reclaimExpiredSchoolGenerationJobs(db: SaasDb): Promise<nu
       WHERE ${ABANDONED_RUNNING}
         AND attempts >= $1
       RETURNING stage_id`,
-    [maxAttempts, terminalFailureMessage(maxAttempts)],
-  );
-  // A queued job whose attempt ceiling is already reached can never be
-  // claimed. Resolve it instead of letting it block the queue head forever.
-  const exhausted = await db.query(
-    `UPDATE saas_generation_jobs
+      [maxAttempts, terminalFailureMessage(maxAttempts)],
+    );
+    // A queued job whose attempt ceiling is already reached can never be
+    // claimed. Resolve it instead of letting it block the queue head forever.
+    const exhausted = await tx.query<{ stage_id: string }>(
+      `UPDATE saas_generation_jobs
         SET status = 'failed',
             error = $2,
             progress = progress || '{"step":"failed"}'::jsonb,
@@ -435,9 +556,14 @@ export async function reclaimExpiredSchoolGenerationJobs(db: SaasDb): Promise<nu
             updated_at = now()
       WHERE status = 'queued' AND attempts >= $1
       RETURNING stage_id`,
-    [maxAttempts, terminalFailureMessage(maxAttempts)],
-  );
-  return (requeued.rows?.length ?? 0) + (failed.rows?.length ?? 0) + (exhausted.rows?.length ?? 0);
+      [maxAttempts, terminalFailureMessage(maxAttempts)],
+    );
+    for (const job of [...failed.rows, ...exhausted.rows])
+      await finishBill(tx, job.stage_id, false);
+    return (
+      (requeued.rows?.length ?? 0) + (failed.rows?.length ?? 0) + (exhausted.rows?.length ?? 0)
+    );
+  });
 }
 
 /**
@@ -452,9 +578,13 @@ export async function runSchoolGeneration(
     onProgress: (progress: SchoolGenerationProgress) => Promise<void>,
     control: SchoolGenerationControl,
   ) => Promise<void>,
-  retryFailedAttempt?: number,
+  retryFailedAttempt?: number | ClaimedSchoolGenerationJob,
 ): Promise<boolean> {
-  const job = await claimSchoolGenerationJob(db, stageId, retryFailedAttempt);
+  const job =
+    typeof retryFailedAttempt === 'object'
+      ? retryFailedAttempt
+      : await claimSchoolGenerationJob(db, stageId, retryFailedAttempt);
+  if (job && job.stageId !== stageId) throw new Error('Lesson lease mismatch');
   if (!job) return false;
   const leaseMs = generationLeaseMs();
   let lost = false;

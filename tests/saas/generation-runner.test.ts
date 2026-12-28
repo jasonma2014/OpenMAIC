@@ -19,6 +19,7 @@ import { registerEmailAccount, createSchool, createClassGroup } from '@/lib/saas
 import { prepareLesson } from '@/lib/saas/lessons';
 import { startSchoolGeneration, readSchoolGeneration } from '@/lib/saas/generation-jobs';
 import { generateSchoolLesson } from '@/lib/saas/generation-runner';
+import { billRecordedUsage } from '@/lib/saas/billing';
 import { currentSaasOrgId } from '@/lib/saas/context';
 
 const mocks = vi.hoisted(() => ({
@@ -86,7 +87,7 @@ it('persists a playable school lesson and imports its narration once across repe
     userId: user.id,
     orgName: '后台生成学校',
     now: Date.now(),
-    signupCredit: 1000,
+    signupCredit: 50_000,
   });
   const actor = { orgId: school.id, userId: user.id };
   const group = await createClassGroup({
@@ -110,6 +111,23 @@ it('persists a playable school lesson and imports its narration once across repe
   mocks.generate.mockImplementation(async (_input, options) => {
     expect(currentSaasOrgId()).toBe(school.id);
     expect(options.stageId).toBe(lesson.stageId);
+    const usage = {
+      id: 'speech-a',
+      createdAt: 1,
+      kind: 'tts' as const,
+      quantity: 12000,
+      source: 'classroom',
+      providerId: 'stub',
+      modelId: 'voice',
+      modelString: 'stub:voice',
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      reasoningTokens: 0,
+    };
+    await billRecordedUsage(usage, new Date());
+    await billRecordedUsage(usage, new Date());
     await options.onProgress({
       step: 'generating_tts',
       progress: 96,
@@ -141,6 +159,7 @@ it('persists a playable school lesson and imports its narration once across repe
     };
   });
   await startSchoolGeneration(db, actor, lesson.stageId, {
+    enableTTS: true,
     requirement: '分数',
     lessonBrief: {
       grade: '三年级',
@@ -155,8 +174,22 @@ it('persists a playable school lesson and imports its narration once across repe
   expect(mocks.generate).toHaveBeenCalledTimes(1);
   expect(await readSchoolGeneration(db, actor, lesson.stageId)).toMatchObject({
     status: 'succeeded',
+    credits: { state: 'settled', actual: 3, delivered: { pages: 1, chars: expect.any(Number) } },
     progress: 100,
   });
+  const rows = await db.query<{ kind: string; retail: string; cost: string }>(
+    'SELECT kind,retail_milli_yuan AS retail,cost_milli_yuan AS cost FROM saas_ledger WHERE stage_id=$1 ORDER BY kind',
+    [lesson.stageId],
+  );
+  expect(rows.rows.map((row) => [row.kind, Number(row.cost), Number(row.retail)])).toEqual([
+    ['lesson_generation', 0, 300],
+    ['tts', 2400, 0],
+  ]);
+  const wallet = await db.query<{ amount: string }>(
+    'SELECT balance_milli_yuan AS amount FROM saas_wallets WHERE org_id=$1',
+    [school.id],
+  );
+  expect(Number(wallet.rows[0].amount)).toBe(49700);
   expect(await readStageMeta(database, lesson.stageId)).toMatchObject({
     ownerId: school.id,
     isPublic: false,
@@ -187,7 +220,7 @@ it('resumes a crashed write-back from its checkpoint instead of paying for gener
     userId: user.id,
     orgName: '断点学校',
     now: Date.now(),
-    signupCredit: 1000,
+    signupCredit: 50_000,
   });
   const actor = { orgId: school.id, userId: user.id };
   const group = await createClassGroup({

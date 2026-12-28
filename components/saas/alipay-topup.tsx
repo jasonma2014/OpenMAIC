@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { formatPoints } from '@/lib/saas/lesson-credits';
 import { formatBalanceYuan } from '@/lib/saas/session-state';
 interface PaymentOrder {
   orderId: string;
@@ -66,7 +67,7 @@ export function AlipayTopup({
         >
           {[10_000, 50_000, 100_000].map((value) => (
             <option value={value} key={value}>
-              ¥{formatBalanceYuan(value)}
+              ¥{formatBalanceYuan(value)} · {formatPoints(value)} 积分
             </option>
           ))}
         </select>

@@ -365,7 +365,14 @@ test('school narration is off by default and can be enabled for one lesson', asy
       await page.goto('/generation-preview');
       const narration = page.getByRole('checkbox', { name: /生成旁白音频/ });
       await expect(narration).not.toBeChecked();
-      if (enableTTS) await narration.check();
+      await expect(page.getByText('预计消耗 24 积分')).toBeVisible();
+      await expect(page.getByText('最多扣 48 积分')).toBeVisible();
+      if (enableTTS) {
+        await narration.check();
+        await expect(page.getByText('预计消耗 84 积分')).toBeVisible();
+        await expect(page.getByText('最多扣 168 积分')).toBeVisible();
+        await page.screenshot({ path: 'docs/evidence/u10-quote.png', fullPage: true });
+      }
       const [response] = await Promise.all([
         page.waitForResponse(
           (value) => value.url().endsWith('/generation') && value.request().method() === 'POST',
@@ -373,9 +380,27 @@ test('school narration is off by default and can be enabled for one lesson', asy
         page.getByRole('button', { name: '开始备课' }).click(),
       ]);
       expect(response.status()).toBe(202);
-      expect(response.request().postDataJSON()).toMatchObject({ enableTTS });
+      expect(response.request().postDataJSON()).toMatchObject({
+        enableTTS,
+        maxPoints: enableTTS ? 168 : 48,
+      });
       const stageId = (await response.json()).job.stageId;
       await expect(page.getByRole('link', { name: '预览并修改这节课' })).toBeVisible();
+      await expect(page.getByText('实际扣除 2 积分')).toBeVisible();
+      await expect(page.getByRole('region', { name: '积分明细' })).toContainText('1 页');
+      await expect(page.getByRole('region', { name: '积分明细' })).toContainText(
+        enableTTS ? '已释放 166 积分' : '已释放 46 积分',
+      );
+      if (enableTTS) {
+        await page.reload();
+        await expect(page.getByText('实际扣除 2 积分')).toBeVisible();
+        await page.screenshot({ path: 'docs/evidence/u10-receipt.png', fullPage: true });
+      }
+      const entries = await pool.query(
+        'SELECT retail_milli_yuan FROM saas_ledger WHERE stage_id=$1 AND retail_milli_yuan>0',
+        [stageId],
+      );
+      expect(entries.rows.map((row) => Number(row.retail_milli_yuan))).toEqual([200]);
       const saved = await pool.query<{ data: { autoSynthesizeNarration?: boolean } }>(
         'SELECT data FROM document_stages WHERE id = $1',
         [stageId],
@@ -665,6 +690,24 @@ test('retries stop at the ceiling and the teacher sees an explicit failure', asy
       path: 'docs/evidence/u02-generation-failed.png',
       fullPage: true,
     });
+    // The seeded crash predates credits. A teacher-requested retry now reserves a quoted amount.
+    const balance = async () =>
+      Number(
+        (
+          await pool.query('SELECT balance_milli_yuan FROM saas_wallets WHERE org_id=$1', [
+            account.orgId,
+          ])
+        ).rows[0].balance_milli_yuan,
+      );
+    const before = await balance();
+    await page.getByRole('button', { name: '重试生成' }).click();
+    await expect(page.getByRole('region', { name: '确认重试积分' })).toContainText(
+      '最多扣 32 积分',
+    );
+    await page.getByRole('button', { name: '确认重试' }).click();
+    await expect(page.getByText('实际扣除 0 积分')).toBeVisible();
+    await expect(page.getByText(/本次生成失败，已释放全部 32 积分/)).toBeVisible();
+    expect(await balance()).toBe(before);
   } finally {
     await cleanup(pool, stamp, orgIds);
     await pool.end();

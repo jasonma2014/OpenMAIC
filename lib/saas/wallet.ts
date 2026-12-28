@@ -17,8 +17,11 @@ export async function requireWalletAdmin(db: SaasDb, orgId: string, userId: stri
 
 export async function readWallet(db: SaasDb, orgId: string, userId: string) {
   await requireWalletAdmin(db, orgId, userId);
-  const wallet = await db.query<{ balance: string }>(
-    'SELECT balance_milli_yuan AS balance FROM saas_wallets WHERE org_id = $1',
+  const wallet = await db.query<{ balance: string; reserved: string }>(
+    `SELECT balance_milli_yuan AS balance,
+       (SELECT COALESCE(SUM((credit_bill->>'max')::bigint),0) FROM saas_generation_jobs
+         WHERE org_id=$1 AND status IN ('queued','running') AND credit_bill->>'state'='held') AS reserved
+     FROM saas_wallets WHERE org_id = $1`,
     [orgId],
   );
   const ledger = await db.query<{
@@ -33,7 +36,7 @@ export async function readWallet(db: SaasDb, orgId: string, userId: string) {
             s.title AS lesson_title
        FROM saas_ledger l
        LEFT JOIN saas_lessons s ON s.stage_id = l.stage_id AND s.org_id = l.org_id
-      WHERE l.org_id = $1 ORDER BY l.created_at DESC, l.id DESC LIMIT 100`,
+      WHERE l.org_id = $1 AND l.retail_milli_yuan <> 0 ORDER BY l.created_at DESC, l.id DESC LIMIT 100`,
     [orgId],
   );
   const payments = await db.query<{
@@ -59,6 +62,7 @@ export async function readWallet(db: SaasDb, orgId: string, userId: string) {
       sandbox: row.sandbox,
       createdAt: new Date(row.created_at).getTime(),
     })),
+    reservedPoints: Number(wallet.rows[0]?.reserved ?? 0),
     balanceMilliYuan: Number(wallet.rows[0]?.balance ?? 0),
     trialTopupEnabled: trialTopupEnabled(),
     entries: ledger.rows.map((row) => ({
