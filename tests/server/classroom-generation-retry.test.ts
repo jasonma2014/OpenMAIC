@@ -552,6 +552,20 @@ describe('classroom scene generation retries', () => {
     );
   });
 
+  it.each([0, 1, 3])(
+    'reports final coverage even without TTS callbacks (%i written)',
+    async (written) => {
+      mocks.generateSceneContent.mockResolvedValue(slideContent);
+      mocks.generateTTSForClassroom.mockResolvedValue({ written, total: 3 });
+      const { progress } = await generateWithProgress({ enableTTS: true });
+      expect(progress.find((event) => event.step === 'persisting')).toMatchObject({
+        ttsFailed: 3 - written,
+        itemsCompleted: written,
+        itemsTotal: 3,
+      });
+    },
+  );
+
   it('surfaces partial TTS coverage on the classroom result', async () => {
     mocks.generateSceneContent.mockResolvedValue(slideContent);
     mocks.generateTTSForClassroom.mockResolvedValue({ written: 1, total: 3 });

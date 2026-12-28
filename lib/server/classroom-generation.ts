@@ -852,6 +852,12 @@ export async function generateClassroom(
       step: 'persisting',
       progress: 98,
       message: 'Persisting classroom data',
+      // A skipped or failed TTS pass may never have emitted a per-clip heartbeat.
+      ...(ttsCoverage && {
+        ttsFailed: Math.max(0, ttsCoverage.total - ttsCoverage.written),
+        itemsCompleted: ttsCoverage.written,
+        itemsTotal: ttsCoverage.total,
+      }),
       scenesGenerated: scenes.length,
       totalScenes: outlines.length,
     });
