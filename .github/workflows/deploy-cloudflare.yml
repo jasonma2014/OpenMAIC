@@ -64,36 +64,43 @@ jobs:
           NEON_DEV_DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
         run: node scripts/db-target.mjs check --environment production
 
-      - name: Deploy Worker and container
+      - name: Prepare production container settings
         if: steps.creds.outputs.ready == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: npx --yes wrangler@4.173.1 deploy
-
-      - name: Sync container environment secrets
-        if: steps.creds.outputs.ready == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NEON_PROD_DATABASE_URL: ${{ secrets.NEON_PROD_DATABASE_URL }}
           OPENMAIC_CONTAINER_ENV_JSON: ${{ secrets.OPENMAIC_CONTAINER_ENV_JSON }}
-          WRANGLER_SEND_METRICS: 'false'
         run: |
           set -euo pipefail
           node <<'NODE'
           const fs = require('node:fs');
+          const { parseEnv } = require('node:util');
           const raw = process.env.OPENMAIC_CONTAINER_ENV_JSON?.trim();
           const parsed = raw ? JSON.parse(raw) : {};
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
             throw new Error('OPENMAIC_CONTAINER_ENV_JSON must be a JSON object');
           }
+          if (!parsed.TENCENT_API_KEY?.trim() && !parsed.TENCENT_HUNYUAN_API_KEY?.trim()) {
+            throw new Error('Missing production TokenHub API key in OPENMAIC_CONTAINER_ENV_JSON');
+          }
+          const models = parseEnv(fs.readFileSync('deploy/production-model.env', 'utf8'));
+          parsed.DEFAULT_MODEL = models.DEFAULT_MODEL;
+          parsed.TENCENT_MODELS = models.TENCENT_MODELS;
+          delete parsed.TENCENT_HUNYUAN_MODELS;
           parsed.DATABASE_URL = process.env.NEON_PROD_DATABASE_URL;
           fs.writeFileSync('/tmp/openmaic-container-env.json', JSON.stringify(parsed), { mode: 0o600 });
           NODE
+
+      - name: Deploy Worker and sync container environment
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          trap 'rm -f /tmp/openmaic-container-env.json' EXIT
+          npx --yes wrangler@4.173.1 deploy
           npx --yes wrangler@4.173.1 secret put OPENMAIC_CONTAINER_ENV_JSON < /tmp/openmaic-container-env.json
-          rm -f /tmp/openmaic-container-env.json
 
       - name: Smoke-check the deployed site
         if: steps.creds.outputs.ready == 'true'

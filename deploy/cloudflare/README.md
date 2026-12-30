@@ -19,8 +19,10 @@ runs PostgreSQL in a container; the production container receives
   browser Origin against the public domain.
 - Runtime environment variables are passed to the container via the
   `OPENMAIC_CONTAINER_ENV_JSON` Worker secret. The deploy workflow builds this
-  JSON from the optional GitHub secret of the same name and injects
-  `DATABASE_URL` from `NEON_PROD_DATABASE_URL`.
+  JSON from the GitHub secret of the same name and injects
+  `DATABASE_URL` from `NEON_PROD_DATABASE_URL`. The production model and Tencent
+  model list come from [production-model.env](../production-model.env), overriding
+  the corresponding saved values. Check stage overrides in `MODEL_ROUTES` before deployment.
 
 ## Required GitHub Actions secrets
 
@@ -34,8 +36,8 @@ the `production` environment):
 - `NEON_PROD_DATABASE_URL` — unpooled Neon prod connection string.
 - Optional `NEON_DEV_DATABASE_URL` — used to assert prod and dev are different
   targets during deploy validation.
-- Optional `OPENMAIC_CONTAINER_ENV_JSON` — JSON object string of additional
-  runtime variables (LLM API keys, `ACCESS_CODE`, etc.). Do not put
+- `OPENMAIC_CONTAINER_ENV_JSON` — JSON object containing the production
+  `TENCENT_API_KEY` for the pinned model and other runtime settings. Do not put
   `DATABASE_URL` here manually; the workflow injects the prod URL.
 
 Cloudflare Containers requires the Workers Paid plan ($5/month minimum) on the
