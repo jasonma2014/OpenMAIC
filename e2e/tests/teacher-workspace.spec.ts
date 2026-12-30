@@ -351,6 +351,61 @@ test('U21 library uses authorized results, keeps filters and never issues a mode
   expect(paid).toEqual([]);
 });
 
+for (const width of [1280, 320]) {
+  test(`U21-j multiline preparation survives class selection and reload at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 320) {
+      await page.route('**/api/saas/lessons?view=workspace', (route) =>
+        route.fulfill({
+          json: {
+            orgId: admin.orgId,
+            userId: admin.userId,
+            recent: [{ stageId: 'lesson-1', title: '大学物理' }],
+            tasks: [],
+          },
+        }),
+      );
+    }
+    await page.goto('/');
+    const topic = page.locator('#lesson-topic');
+    const goals = page.getByRole('textbox', { name: '教学目标', exact: true });
+    if (width === 320) await expect(page.getByText('填写年级和教学目标 →')).toBeVisible();
+    const visibleLines = (field: typeof topic) =>
+      field.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        return (el.clientHeight - padding) / parseFloat(style.lineHeight);
+      });
+    await expect.poll(() => visibleLines(topic)).toBeGreaterThanOrEqual(6);
+    const requirement =
+      '模拟法描绘静电场\n' + '记录各测点电势，连接等势线。\n'.repeat(20) + '讨论实验误差。';
+    await topic.fill(requirement);
+    expect(await visibleLines(topic)).toBeGreaterThan(6);
+    expect(await topic.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.locator('#lesson-grade').fill('大二');
+    const firstThree = '1. 测量电势分布\n2. 说明模拟条件\n3. 理解电场强度';
+    await goals.fill(firstThree);
+    await goals.press('End');
+    await goals.press('Enter');
+    await page.keyboard.insertText('4. 描绘电偶极子电场');
+    const objectives = firstThree + '\n4. 描绘电偶极子电场';
+    await expect(goals).toHaveValue(objectives);
+    expect(await visibleLines(goals)).toBeGreaterThanOrEqual(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.getByRole('button', { name: '开始备课' }).click();
+    await page.getByRole('link', { name: '返回修改备课信息' }).click();
+    await expect(topic).toHaveValue(requirement);
+    await expect(goals).toHaveValue(objectives);
+    await page.reload();
+    await expect(topic).toHaveValue(requirement);
+    await expect(goals).toHaveValue(objectives);
+  });
+}
+
 test('long requirements survive class selection, back, failed submit and retry', async ({
   page,
 }) => {

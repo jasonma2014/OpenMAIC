@@ -96,6 +96,9 @@ const requiredBriefFields = ['grade', 'objectives'] as const;
 const optionalBriefFields = ['textbook', 'periods', 'baseline'] as const;
 type BriefField = (typeof requiredBriefFields)[number] | (typeof optionalBriefFields)[number];
 
+const multilineFieldClass =
+  'block w-full min-w-0 field-sizing-content max-h-80 resize-y overflow-y-auto rounded-lg border border-input bg-background px-3 py-2 text-[13px] leading-6 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring';
+
 function LessonFieldLabel({ field, required }: { field: BriefField | 'topic'; required: boolean }) {
   const { t } = useI18n();
   const label = field === 'topic' ? t('teacherWorkspace.topicLabel') : t(`upload.${field}`);
@@ -680,7 +683,7 @@ function TeacherHomeForm() {
   const acceptQuote = useCallback((ok: boolean) => setQuoteOk(ok), []);
   const handleQuoteState = useCallback((state: LessonQuoteState) => setQuoteState(state), []);
 
-  const renderBriefField = (key: BriefField, required: boolean) => (
+  const renderBriefField = (key: Exclude<BriefField, 'objectives'>, required: boolean) => (
     <div key={key} className="min-w-0 space-y-1">
       <LessonFieldLabel field={key} required={required} />
       <input
@@ -980,12 +983,12 @@ function TeacherHomeForm() {
             id="lesson-topic"
             aria-label={t('teacherWorkspace.topicLabel')}
             required
-            rows={desk?.recent?.length && !expanded && !form.requirement ? 1 : 3}
+            rows={6}
             value={form.requirement}
             onChange={(event) => updateForm('requirement', event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('upload.topicExample')}
-            className="min-h-[54px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-[13px] leading-relaxed placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className={`${multilineFieldClass} min-h-[calc(6lh+1rem+2px)]`}
           />
         </div>
         {desk?.recent?.length && !expanded && !form.requirement && !restored ? (
@@ -1009,7 +1012,19 @@ function TeacherHomeForm() {
         >
           <div className="grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             {renderBriefField('grade', true)}
-            {renderBriefField('objectives', true)}
+            <div className="min-w-0 space-y-1">
+              <LessonFieldLabel field="objectives" required />
+              <textarea
+                id="lesson-objectives"
+                required
+                rows={4}
+                value={form.objectives}
+                onChange={(event) => updateForm('objectives', event.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={t('upload.objectivesExample')}
+                className={`${multilineFieldClass} min-h-[calc(4lh+1rem+2px)]`}
+              />
+            </div>
           </div>
 
           <details
